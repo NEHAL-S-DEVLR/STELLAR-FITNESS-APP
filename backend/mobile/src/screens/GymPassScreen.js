@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, Image, ScrollView, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Chip } from '../components/Common';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, fonts } from '../theme';
 import { api } from '../api';
 
 function fmtDate(d) {
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   photo: { width: 92, height: 116, borderRadius: 14 },
   photoPlaceholder: { backgroundColor: '#333', alignItems: 'center', justifyContent: 'center' },
   name: { color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 2, marginTop: 4 },
-  memberId: { color: '#999', fontSize: 12, fontFamily: 'Menlo', marginBottom: 8 },
+  memberId: { color: '#999', fontSize: 12, fontFamily: fonts.mono, marginBottom: 8 },
   details: { padding: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   detailItem: { width: '45%' },
   detailLbl: { color: '#8a8f99', fontSize: 10, letterSpacing: 0.5, marginBottom: 2 },

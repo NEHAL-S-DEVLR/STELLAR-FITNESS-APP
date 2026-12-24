@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, RefreshControl, Alert, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, StatCard, Chip, SectionTitle, Empty } from '../components/Common';
-import { colors, spacing } from '../theme';
+import { colors, spacing, fonts } from '../theme';
 import { api } from '../api';
 
 const money = (v) => '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
@@ -103,6 +103,6 @@ const styles = StyleSheet.create({
   half: { flex: 1 },
   name: { color: colors.onSurface, fontSize: 14, fontWeight: '700' },
   sub: { color: colors.onSurfaceVar, fontSize: 11, marginTop: 2 },
-  amount: { color: colors.onSurface, fontSize: 15, fontWeight: '800', fontFamily: 'Menlo' },
+  amount: { color: colors.onSurface, fontSize: 15, fontWeight: '800', fontFamily: fonts.mono },
   receiptLink: { color: colors.primary, fontSize: 12, fontWeight: '600' },
 });

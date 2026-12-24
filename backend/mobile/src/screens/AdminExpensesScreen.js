@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, FlatList, TextInput, StyleSheet, RefreshControl, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Chip, Empty, Button } from '../components/Common';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, fonts } from '../theme';
 import { api } from '../api';
 
 const CATEGORIES = ['Rent', 'Electricity', 'Salary', 'Maintenance', 'Cleaning', 'Marketing', 'Miscellaneous'];
@@ -132,5 +132,5 @@ const styles = StyleSheet.create({
   },
   expCategory: { color: colors.onSurface, fontSize: 14, fontWeight: '700' },
   sub: { color: colors.onSurfaceVar, fontSize: 11, marginTop: 2 },
-  expAmount: { color: colors.onSurface, fontSize: 14, fontWeight: '700', fontFamily: 'Menlo' },
+  expAmount: { color: colors.onSurface, fontSize: 14, fontWeight: '700', fontFamily: fonts.mono },
 });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, fonts } from '../theme';
 import { Chip, Empty } from '../components/Common';
 
 export default function WorkoutScreen({ user }) {
@@ -78,5 +78,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, marginBottom: 6,
   },
   exName: { color: colors.onSurface, fontWeight: '600', fontSize: 13 },
-  sets:   { color: colors.onSurfaceVar, fontSize: 11, fontFamily: 'Menlo', marginLeft: 'auto' },
+  sets:   { color: colors.onSurfaceVar, fontSize: 11, fontFamily: fonts.mono, marginLeft: 'auto' },
 });

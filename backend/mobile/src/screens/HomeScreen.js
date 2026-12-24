@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Card, StatCard, Chip, Button, SectionTitle, ProgressBar, Empty } from '../components/Common';
 import Heatmap from '../components/Heatmap';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, fonts } from '../theme';
 import { bmi, bmiCategory, daysUntil, initials } from '../api';
 
 export default function HomeScreen({ user, foodToday, onCheckIn, onRefresh, refreshing, navigation }) {
@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   exName:   { color: colors.onSurface, fontWeight: '600', fontSize: 13 },
-  setsMono: { color: colors.onSurfaceVar, fontSize: 11, fontFamily: 'Menlo', marginLeft: 'auto' },
+  setsMono: { color: colors.onSurfaceVar, fontSize: 11, fontFamily: fonts.mono, marginLeft: 'auto' },
   calBig:    { color: colors.primary, fontSize: 36, fontWeight: '800' },
   calUnit:   { color: colors.onSurfaceVar, fontSize: 14 },
   calTarget: { color: colors.onSurfaceVar, fontSize: 11, marginLeft: 'auto', alignSelf: 'flex-end', marginBottom: 4 },

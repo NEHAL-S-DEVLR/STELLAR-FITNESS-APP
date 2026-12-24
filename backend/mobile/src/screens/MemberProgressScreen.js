@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TextInput, StyleSheet, Alert, ActivityIndicator
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Button, SectionTitle, Empty } from '../components/Common';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, fonts } from '../theme';
 import { api, Session } from '../api';
 
 function todayISO() { return new Date().toISOString().slice(0, 10); }
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.outlineVar,
   },
   logDate: { color: colors.onSurface, fontSize: 13, fontWeight: '600' },
-  logKg: { color: colors.onSurfaceVar, fontSize: 13, fontFamily: 'Menlo' },
+  logKg: { color: colors.onSurfaceVar, fontSize: 13, fontFamily: fonts.mono },
   photoRow: {
     flexDirection: 'row', alignItems: 'center', padding: 10,
     backgroundColor: colors.surfaceVar, borderRadius: radius.md, marginBottom: 8,

@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Colors + spacing scale — matches the real Stellar Fitness Club brand used
 // on the website and admin dashboard (styles.css: pure black surfaces,
 // blue-500 accent), not a generic starter palette.
@@ -23,3 +25,11 @@ export const colors = {
 export const radius = { xs: 8, sm: 12, md: 16, lg: 20, xl: 28, full: 999 };
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
+
+// Figures — weights, money, set counts — line up only in a monospace face.
+// These used to say 'Menlo', which exists on macOS and on iOS but not on
+// Android, where it silently fell back to the proportional default and the
+// columns stopped lining up for most of the people using the app.
+export const fonts = {
+  mono: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+};

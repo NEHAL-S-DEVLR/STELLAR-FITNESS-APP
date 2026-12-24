@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet, RefreshControl, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Chip, Empty, Button } from '../components/Common';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, fonts } from '../theme';
 import { api } from '../api';
 
 const money = (v) => '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   cancelBtn: { paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   name: { color: colors.onSurface, fontSize: 15, fontWeight: '700' },
   sub: { color: colors.onSurfaceVar, fontSize: 12, marginTop: 2 },
-  price: { color: colors.onSurface, fontSize: 16, fontWeight: '800', fontFamily: 'Menlo' },
+  price: { color: colors.onSurface, fontSize: 16, fontWeight: '800', fontFamily: fonts.mono },
   strike: { color: colors.outline, fontSize: 12, textDecorationLine: 'line-through' },
   link: { color: colors.primary, fontSize: 12, fontWeight: '600' },
 });

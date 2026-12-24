@@ -4,6 +4,7 @@ import {
   ActivityIndicator, Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'react-native';
 import { api, Session, defaultBaseUrl } from '../api';
 import { colors, radius, spacing } from '../theme';
 import { Button } from '../components/Common';
@@ -39,11 +40,13 @@ export default function LoginScreen({ onSignedIn }) {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         {/* Logo */}
-        <View style={styles.logo}>
-          <Text style={styles.logoText}>SF</Text>
-        </View>
-        <Text style={styles.title}>Stellar Fitness Club</Text>
-        <Text style={styles.subtitle}>Track workouts, food and progress</Text>
+        <Image
+          source={require('../../assets/logo.png')}
+          style={styles.logo}
+          resizeMode="contain"
+          accessibilityLabel="Stellar Fitness Club"
+        />
+        <Text style={styles.subtitle}>Rise and Shine</Text>
 
         <TextInput
           style={styles.input}
@@ -118,13 +121,12 @@ export default function LoginScreen({ onSignedIn }) {
 const styles = StyleSheet.create({
   container: { padding: 28, paddingTop: 60, alignItems: 'stretch' },
   logo: {
-    width: 72, height: 72, borderRadius: 20,
-    backgroundColor: colors.primaryContainer,
-    alignItems: 'center', justifyContent: 'center', alignSelf: 'center',
+    width: 220, height: 105, alignSelf: 'center', marginBottom: 10,
   },
-  logoText: { color: colors.onPrimaryContainer, fontWeight: '900', fontSize: 26 },
-  title: { color: colors.onSurface, fontSize: 26, fontWeight: '700', textAlign: 'center', marginTop: 14 },
-  subtitle: { color: colors.onSurfaceVar, fontSize: 13, textAlign: 'center', marginBottom: 22 },
+  subtitle: {
+    color: colors.primary, fontSize: 12, textAlign: 'center', marginBottom: 24,
+    letterSpacing: 3, textTransform: 'uppercase', fontWeight: '700',
+  },
   input: {
     backgroundColor: colors.surfaceHi,
     borderColor: colors.outlineVar, borderWidth: 1,

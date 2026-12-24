@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, ScrollView, StyleSheet, ActivityIndicator, Alert, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Chip, SectionTitle, Button, Empty } from '../components/Common';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, fonts } from '../theme';
 import { api } from '../api';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -140,5 +140,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.xs, color: colors.onSurface, fontSize: 14,
     paddingVertical: 10, paddingHorizontal: 12,
   },
-  textArea: { minHeight: 90, textAlignVertical: 'top', fontFamily: 'Menlo' },
+  textArea: { minHeight: 90, textAlignVertical: 'top', fontFamily: fonts.mono },
 });
