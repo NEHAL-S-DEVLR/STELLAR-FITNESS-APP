@@ -131,6 +131,9 @@
           <div style="display:flex;flex-direction:column;gap:8px;flex-shrink:0;">
             <button class="btn btn-tonal sm" data-stats-id="${t.id}">Stats</button>
             <button class="btn btn-text sm"  data-edit-id="${t.id}">Edit</button>
+            <button class="btn btn-text sm"  data-login-id="${t.id}" data-login-name="${t.name}"
+              ${t.phoneLogin ? '' : 'disabled'}
+              title="${t.phoneLogin ? 'Set a new passcode and send it on WhatsApp' : 'No usable phone number on file'}">Send login</button>
             <button class="btn btn-danger sm" data-del-id="${t.id}">Remove</button>
           </div>
         </div>`;
@@ -140,6 +143,8 @@
       b.addEventListener('click', () => openTrainerStats(parseInt(b.dataset.statsId))));
     grid.querySelectorAll('[data-edit-id]').forEach(b =>
       b.addEventListener('click', () => editTrainer(parseInt(b.dataset.editId))));
+    grid.querySelectorAll('[data-login-id]').forEach(b =>
+      b.addEventListener('click', () => sendLoginDetails(parseInt(b.dataset.loginId), b.dataset.loginName)));
     grid.querySelectorAll('[data-del-id]').forEach(b =>
       b.addEventListener('click', () => deleteTrainer(parseInt(b.dataset.delId))));
   }
@@ -664,12 +669,17 @@
             }).join('') || '<span class="chip">No permissions granted</span>'}
           </div>
         </div>
+        <button class="btn btn-text sm" data-login-id="${s.id}" data-login-name="${s.name}"
+          ${s.phoneLogin ? '' : 'disabled'}
+          title="${s.phoneLogin ? 'Set a new passcode and send it on WhatsApp' : 'No usable phone number on file'}">Send login</button>
         <button class="btn btn-text sm" data-edit-staff="${s.id}">Edit</button>
         <button class="btn btn-text sm icon" data-del-staff="${s.id}"><span class="material-symbols-rounded">delete</span></button>
       </div>
     `).join('');
     el.querySelectorAll('[data-edit-staff]').forEach(b =>
       b.addEventListener('click', () => editStaff(parseInt(b.dataset.editStaff))));
+    el.querySelectorAll('[data-login-id]').forEach(b =>
+      b.addEventListener('click', () => sendLoginDetails(parseInt(b.dataset.loginId), b.dataset.loginName)));
     el.querySelectorAll('[data-del-staff]').forEach(b =>
       b.addEventListener('click', () => deleteStaff(parseInt(b.dataset.delStaff))));
   }

@@ -28,22 +28,65 @@
 
       <div class="error-banner" id="error"></div>
 
-      <!-- Login -->
+      <!-- Sign in. Members and trainers use their phone number; the field
+           takes an email address too, for the office. -->
       <form id="form-login">
         <div class="field">
-          <label for="li-email">Email</label>
-          <input type="email" id="li-email" autocomplete="email" required />
+          <label for="li-id">Phone number</label>
+          <input type="tel" id="li-id" autocomplete="username" inputmode="tel"
+                 placeholder="97432 42161" required />
         </div>
         <div class="field">
-          <label for="li-pw">Password</label>
+          <label for="li-pw">Passcode</label>
           <input type="password" id="li-pw" autocomplete="current-password" required />
         </div>
         <button type="submit" class="btn btn-filled lg" style="width: 100%;">
           <span class="material-symbols-rounded">login</span> Sign in
         </button>
+        <p class="sub" style="margin-top: 14px; text-align: center;">
+          <a href="#" id="go-forgot">Forgotten your passcode?</a>
+        </p>
       </form>
 
-      <p class="sub" style="margin-top: 18px; text-align: center;">
+      <!-- Forgotten passcode, step 1: ask for a code -->
+      <form id="form-forgot" style="display:none;">
+        <p class="sub" style="margin-bottom: 14px;">
+          Put in the number you signed up with and we will send you a six-digit code.
+        </p>
+        <div class="field">
+          <label for="fg-phone">Phone number</label>
+          <input type="tel" id="fg-phone" inputmode="tel" placeholder="97432 42161" required />
+        </div>
+        <button type="submit" class="btn btn-filled lg" style="width: 100%;">
+          <span class="material-symbols-rounded">sms</span> Send me a code
+        </button>
+        <p class="sub" style="margin-top: 14px; text-align: center;">
+          <a href="#" id="back-login-1">Back to sign in</a>
+        </p>
+      </form>
+
+      <!-- Forgotten passcode, step 2: code + new passcode -->
+      <form id="form-reset" style="display:none;">
+        <p class="sub" id="reset-intro" style="margin-bottom: 14px;"></p>
+        <div class="field">
+          <label for="rs-code">Six-digit code</label>
+          <input type="text" id="rs-code" inputmode="numeric" maxlength="6"
+                 autocomplete="one-time-code" placeholder="000000" required />
+        </div>
+        <div class="field">
+          <label for="rs-pw">New passcode</label>
+          <input type="password" id="rs-pw" autocomplete="new-password" minlength="8" required />
+          <small class="sub">At least 8 characters.</small>
+        </div>
+        <button type="submit" class="btn btn-filled lg" style="width: 100%;">
+          <span class="material-symbols-rounded">lock_reset</span> Set new passcode
+        </button>
+        <p class="sub" style="margin-top: 14px; text-align: center;">
+          <a href="#" id="back-login-2">Back to sign in</a>
+        </p>
+      </form>
+
+      <p class="sub" id="footnote" style="margin-top: 18px; text-align: center;">
         New here? Visit the front desk to get set up — your login is sent to you on WhatsApp.
       </p>
 
@@ -72,9 +115,62 @@
         const { user, token } = await api('/api/auth/login', {
           method: 'POST',
           body: {
-            email: document.getElementById('li-email').value,
+            identifier: document.getElementById('li-id').value,
             password: document.getElementById('li-pw').value,
           },
+        });
+        Auth.token = token;
+        goHome(user);
+      } catch (e) { showError(e.message); }
+    });
+
+    // ---- Forgotten passcode ----
+    const forms = {
+      login:  document.getElementById('form-login'),
+      forgot: document.getElementById('form-forgot'),
+      reset:  document.getElementById('form-reset'),
+    };
+    const footnote = document.getElementById('footnote');
+    function show(which) {
+      clearError();
+      Object.entries(forms).forEach(([k, f]) => { f.style.display = k === which ? '' : 'none'; });
+      footnote.style.display = which === 'login' ? '' : 'none';
+    }
+    document.getElementById('go-forgot').addEventListener('click', e => {
+      e.preventDefault();
+      document.getElementById('fg-phone').value = document.getElementById('li-id').value;
+      show('forgot');
+    });
+    document.getElementById('back-login-1').addEventListener('click', e => { e.preventDefault(); show('login'); });
+    document.getElementById('back-login-2').addEventListener('click', e => { e.preventDefault(); show('login'); });
+
+    let resetPhone = '';
+    forms.forgot.addEventListener('submit', async e => {
+      e.preventDefault(); clearError();
+      resetPhone = document.getElementById('fg-phone').value;
+      try {
+        const r = await api('/api/auth/forgot', { method: 'POST', body: { phone: resetPhone } });
+        document.getElementById('reset-intro').textContent = r.sent
+          ? 'We have sent a six-digit code to that number on WhatsApp. It works for 10 minutes.'
+          : 'If that number is on an account, the front desk will send you a six-digit code on WhatsApp. Put it in below once it arrives.';
+        show('reset');
+      } catch (e) { showError(e.message); }
+    });
+
+    forms.reset.addEventListener('submit', async e => {
+      e.preventDefault(); clearError();
+      try {
+        await api('/api/auth/reset', {
+          method: 'POST',
+          body: {
+            phone: resetPhone,
+            code: document.getElementById('rs-code').value,
+            newPassword: document.getElementById('rs-pw').value,
+          },
+        });
+        const { user, token } = await api('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: resetPhone, password: document.getElementById('rs-pw').value },
         });
         Auth.token = token;
         goHome(user);

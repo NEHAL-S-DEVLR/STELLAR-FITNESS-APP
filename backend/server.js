@@ -115,6 +115,59 @@ async function initSchema() {
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_level INTEGER NOT NULL DEFAULT 1;
+
+    -- Members and trainers sign in with their phone number, so an account no
+    -- longer needs an email address. Postgres allows any number of NULLs in a
+    -- UNIQUE column, so the existing uniqueness still holds for real ones.
+    ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+
+    -- The phone number as it is matched at sign-in: digits only, with the
+    -- country code. The phone column keeps whatever was typed, for display.
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_login TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS users_phone_login_idx
+      ON users(phone_login) WHERE phone_login IS NOT NULL;
+
+    -- Derived in the database rather than at each of the half-dozen places a
+    -- phone number is written, so it cannot drift out of step. Matches
+    -- normalisePhone() in this file: digits only, and a bare 10-digit Indian
+    -- mobile gets its 91.
+    CREATE OR REPLACE FUNCTION users_sync_phone_login() RETURNS trigger AS $fn$
+    DECLARE d TEXT;
+    BEGIN
+      d := NULLIF(regexp_replace(COALESCE(NEW.phone, ''), '[^0-9]', '', 'g'), '');
+      IF length(d) = 10 THEN d := '91' || d; END IF;
+      NEW.phone_login := d;
+      RETURN NEW;
+    END $fn$ LANGUAGE plpgsql;
+
+    DROP TRIGGER IF EXISTS users_phone_login_trg ON users;
+    CREATE TRIGGER users_phone_login_trg
+      BEFORE INSERT OR UPDATE OF phone ON users
+      FOR EACH ROW EXECUTE FUNCTION users_sync_phone_login();
+
+    -- Backfill, skipping numbers that more than one person shares: a shared
+    -- number cannot identify anyone at sign-in, so those keep no login number
+    -- until someone gives them one of their own.
+    UPDATE users u SET phone_login = d.norm
+    FROM (
+      SELECT id,
+             CASE WHEN length(n) = 10 THEN '91' || n ELSE n END AS norm
+      FROM (
+        SELECT id, NULLIF(regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g'), '') AS n
+        FROM users
+      ) x WHERE n IS NOT NULL
+    ) d
+    WHERE u.id = d.id
+      AND u.phone_login IS DISTINCT FROM d.norm
+      AND d.norm IN (
+        SELECT norm FROM (
+          SELECT CASE WHEN length(n) = 10 THEN '91' || n ELSE n END AS norm
+          FROM (
+            SELECT NULLIF(regexp_replace(COALESCE(phone, ''), '[^0-9]', '', 'g'), '') AS n
+            FROM users
+          ) y WHERE n IS NOT NULL
+        ) z GROUP BY norm HAVING COUNT(*) = 1
+      );
     ALTER TABLE users DROP CONSTRAINT IF EXISTS users_plan_level_check;
     ALTER TABLE users ADD CONSTRAINT users_plan_level_check CHECK (plan_level BETWEEN 1 AND 4);
 
@@ -221,6 +274,20 @@ async function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS login_attempts_ip_idx    ON login_attempts(ip, attempted DESC);
     CREATE INDEX IF NOT EXISTS login_attempts_email_idx ON login_attempts(email, attempted DESC);
+
+    -- One-time codes for changing a forgotten passcode. Only a hash of the
+    -- code is kept, so the table is worth nothing if it leaks.
+    CREATE TABLE IF NOT EXISTS password_otps (
+      id         SERIAL PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash  TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      attempts   INTEGER NOT NULL DEFAULT 0,
+      used_at    TIMESTAMPTZ,
+      delivered  BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS password_otps_user_idx ON password_otps(user_id, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS site_settings (
       key        TEXT PRIMARY KEY,
@@ -1433,8 +1500,11 @@ async function seedWorkoutLogsIfNeeded() {
 function toUser(row) {
   if (!row) return null;
   return {
-    id: row.id, name: row.name, email: row.email, role: row.role, joined: row.joined,
+    id: row.id, name: row.name, email: row.email || null, role: row.role, joined: row.joined,
     height: row.height, goal: row.goal, phone: row.phone || null,
+    // The number this person signs in with. Null means they cannot sign in
+    // yet: no phone on file, or one shared with somebody else.
+    phoneLogin: row.phone_login || null,
     // Extended profile
     dateOfBirth:  row.date_of_birth  || null,
     bloodGroup:   row.blood_group    || null,
@@ -2169,11 +2239,34 @@ async function noteFailedLogin(ip, email) {
   }
 }
 
+// Members and trainers sign in with their phone number; the admin portal
+// still uses an email address. One field takes either: anything with a letter
+// in it is treated as an email, anything else as a phone number, so nobody has
+// to be told which kind of account they have.
+function looksLikeEmail(v) { return /[a-zA-Z@]/.test(v); }
+
+async function findUserByIdentifier(identifier) {
+  const raw = (identifier || '').trim();
+  if (!raw) return null;
+  if (looksLikeEmail(raw)) {
+    return q1('SELECT * FROM users WHERE email = $1', [raw.toLowerCase()]);
+  }
+  const digits = normalisePhone(raw);
+  if (!digits) return null;
+  return q1('SELECT * FROM users WHERE phone_login = $1', [digits]);
+}
+
 app.post('/api/auth/login', wrap(async (req, res) => {
-  const { email, password } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+  // `email` is what the old clients send; `identifier` is the new field. The
+  // shipped APK and any open browser tab still post `email`, so both are read.
+  const { email, identifier, phone, password } = req.body || {};
+  const who = identifier || email || phone;
+  if (!who || !password) return res.status(400).json({ error: 'Phone number and passcode are required' });
   const addr = clientIp(req);
-  const lower = email.trim().toLowerCase();
+  // One throttle key per account, whichever way it was typed.
+  const lower = looksLikeEmail(String(who).trim())
+    ? String(who).trim().toLowerCase()
+    : (normalisePhone(who) || String(who).trim());
 
   if (await loginBlocked(addr, lower)) {
     return res.status(429).json({
@@ -2181,12 +2274,12 @@ app.post('/api/auth/login', wrap(async (req, res) => {
     });
   }
 
-  const row = await q1('SELECT * FROM users WHERE email = $1', [lower]);
+  const row = await findUserByIdentifier(who);
   // Same message and the same work either way, so the response does not say
-  // whether the address belongs to anyone.
+  // whether the number or address belongs to anyone.
   if (!row || !bcrypt.compareSync(password, row.password_hash)) {
     await noteFailedLogin(addr, lower);
-    return res.status(401).json({ error: 'Incorrect email or password' });
+    return res.status(401).json({ error: 'Incorrect phone number or passcode' });
   }
 
   // A clean sign-in clears that account's failures so one person fumbling
@@ -2194,6 +2287,138 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   await pool.query('DELETE FROM login_attempts WHERE email = $1', [lower]);
   const user = toUser(row);
   res.json({ user, token: issueToken(user) });
+}));
+
+// ---- Forgotten passcode, by one-time code ----
+//
+// Delivery follows whatever WhatsApp is set up here. With the Cloud API
+// configured the code is sent straight to the member and the whole thing is
+// self-service. Without it — which is how this runs today — the code is held
+// for the front desk, who send it from the Passcode Resets page with one
+// click on a wa.me link. That costs nothing and needs no Meta account, but it
+// does need a person, so it is worth configuring the API if members are to do
+// this on their own.
+const OTP_TTL_MIN      = 10;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_MAX_PER_HOUR  = 3;
+
+const hashOtp = code => crypto.createHash('sha256').update(String(code)).digest('hex');
+
+app.post('/api/auth/forgot', wrap(async (req, res) => {
+  const { phone } = req.body || {};
+  const digits = normalisePhone(phone);
+  // The answer never says whether the number belongs to anyone: it would
+  // otherwise tell a stranger who is a member here.
+  const vague = { ok: true, sent: WA_CONFIGURED };
+  if (!digits) return res.json(vague);
+
+  const user = await q1('SELECT id, name, phone FROM users WHERE phone_login = $1', [digits]);
+  if (!user) return res.json(vague);
+
+  const recent = await q1(
+    `SELECT COUNT(*)::int AS n FROM password_otps
+     WHERE user_id = $1 AND created_at > NOW() - interval '1 hour'`, [user.id]);
+  if (recent.n >= OTP_MAX_PER_HOUR) return res.json(vague);
+
+  // Six digits, uniform — crypto.randomInt, not Math.random.
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  await pool.query(
+    `INSERT INTO password_otps (user_id, code_hash, expires_at)
+     VALUES ($1, $2, NOW() + ($3 || ' minutes')::interval)`,
+    [user.id, hashOtp(code), String(OTP_TTL_MIN)]);
+
+  if (WA_CONFIGURED) {
+    await sendWhatsAppText({
+      phone: user.phone,
+      message: `Your Stellar Fitness Club code is ${code}. It works for ${OTP_TTL_MIN} minutes. If you did not ask to change your passcode, ignore this.`,
+    });
+    await pool.query('UPDATE password_otps SET delivered = TRUE WHERE user_id = $1 AND used_at IS NULL', [user.id]);
+  }
+  res.json(vague);
+}));
+
+app.post('/api/auth/reset', wrap(async (req, res) => {
+  const { phone, code, newPassword } = req.body || {};
+  const digits = normalisePhone(phone);
+  if (!digits || !code || !newPassword) {
+    return res.status(400).json({ error: 'Phone number, code and new passcode are required' });
+  }
+  if (String(newPassword).length < 8) {
+    return res.status(400).json({ error: 'New passcode must be at least 8 characters' });
+  }
+
+  const user = await q1('SELECT id FROM users WHERE phone_login = $1', [digits]);
+  if (!user) return res.status(400).json({ error: 'That code is wrong or has expired' });
+
+  const otp = await q1(
+    `SELECT id, code_hash, attempts FROM password_otps
+     WHERE user_id = $1 AND used_at IS NULL AND expires_at > NOW()
+     ORDER BY created_at DESC LIMIT 1`, [user.id]);
+  if (!otp) return res.status(400).json({ error: 'That code is wrong or has expired' });
+
+  if (otp.attempts >= OTP_MAX_ATTEMPTS) {
+    return res.status(429).json({ error: 'Too many wrong codes. Ask for a new one.' });
+  }
+
+  const given = hashOtp(String(code).trim());
+  const ok = given.length === otp.code_hash.length
+    && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(otp.code_hash));
+  if (!ok) {
+    await pool.query('UPDATE password_otps SET attempts = attempts + 1 WHERE id = $1', [otp.id]);
+    return res.status(400).json({ error: 'That code is wrong or has expired' });
+  }
+
+  await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2',
+    [bcrypt.hashSync(newPassword, 10), user.id]);
+  // Spend this code, and every other one outstanding for them.
+  await pool.query('UPDATE password_otps SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [user.id]);
+  // A fresh passcode clears the sign-in throttle, so nobody is locked out of
+  // the account they have just recovered.
+  await pool.query('DELETE FROM login_attempts WHERE email = $1', [digits]);
+  res.json({ ok: true });
+}));
+
+// Issue a code for a waiting request and hand it to the front desk to send.
+//
+// Only a hash of a code is ever stored, so the one the member asked for
+// cannot be read back out — this mints a fresh one, returns it once, and
+// retires the old. That keeps the storage hash-only and still lets a person
+// pass a code on when there is no API to send it.
+app.post('/api/admin/passcode-resets/:userId/send', auth, requirePermission('members.manage'), wrap(async (req, res) => {
+  const user = await q1('SELECT id, name, phone, phone_login FROM users WHERE id = $1', [req.params.userId]);
+  if (!user) return res.status(404).json({ error: 'Account not found' });
+  if (!user.phone) return res.status(400).json({ error: `${user.name} has no phone number on file` });
+
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  await pool.query('UPDATE password_otps SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [user.id]);
+  await pool.query(
+    `INSERT INTO password_otps (user_id, code_hash, expires_at, delivered)
+     VALUES ($1, $2, NOW() + ($3 || ' minutes')::interval, TRUE)`,
+    [user.id, hashOtp(code), String(OTP_TTL_MIN)]);
+
+  const message = `Your Stellar Fitness Club code is ${code}. It works for ${OTP_TTL_MIN} minutes. If you did not ask to change your passcode, ignore this.`;
+  const result = await sendWhatsAppText({ phone: user.phone, message });
+  res.json({
+    mode: result.mode,
+    link: result.link || null,
+    code: result.mode === 'link' ? code : undefined,
+    expiresInMinutes: OTP_TTL_MIN,
+  });
+}));
+
+// Codes waiting to be passed on by hand, for the free (no Cloud API) path.
+app.get('/api/admin/passcode-resets', auth, requirePermission('members.manage'), wrap(async (req, res) => {
+  // One row per person, not per code: someone who taps the button three
+  // times is still one person waiting at the desk.
+  const rows = await q(`
+    SELECT DISTINCT ON (u.id)
+           o.id, o.created_at AS "requestedAt", o.expires_at AS "expiresAt",
+           u.id AS "userId", u.name, u.phone, u.phone_login AS "phoneLogin", u.role
+    FROM password_otps o JOIN users u ON u.id = o.user_id
+    WHERE o.used_at IS NULL AND o.expires_at > NOW()
+    ORDER BY u.id, o.created_at DESC`);
+  rows.sort((a, b) => new Date(b.requestedAt) - new Date(a.requestedAt));
+  res.json(rows);
 }));
 
 app.get('/api/me', auth, wrap(async (req, res) => {
@@ -2459,9 +2684,14 @@ app.post('/api/admin/members', auth, requirePermission('members.manage'), wrap(a
     name, email, password, height, goal, weight, phone, plan, subDays,
     batch_id, member_type, trainer_id, package_id, pt_price,
   } = req.body || {};
-  if (!name || !email) return res.status(400).json({ error: 'Name and email required' });
-  const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
-  if (existing) return res.status(409).json({ error: 'Email already in use' });
+  // A member signs in with their phone number, so that is what an account
+  // needs. An email address is optional and many members will not have one.
+  if (!name) return res.status(400).json({ error: 'Name required' });
+  if (!phone && !email) return res.status(400).json({ error: 'A phone number is required' });
+  if (email) {
+    const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
+    if (existing) return res.status(409).json({ error: 'Email already in use' });
+  }
   if (batch_id) {
     const batchCheck = await checkBatchHasRoom(batch_id);
     if (!batchCheck.ok) return res.status(409).json({ error: batchCheck.message });
@@ -2492,7 +2722,7 @@ app.post('/api/admin/members', auth, requirePermission('members.manage'), wrap(a
         assigned_trainer_id)
       VALUES ($1,$2,$3,'member',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
       RETURNING id
-    `, [name, email.toLowerCase(), hash, start, height || null, goal || null, phone || null,
+    `, [name, email ? email.toLowerCase() : null, hash, start, height || null, goal || null, phone || null,
         plan || 'Monthly Standard', start, expiry.toISOString().slice(0, 10),
         batch_id || null, isPt ? 'pt' : 'regular', trainer?.id || null]);
     const userId = row.rows[0].id;
@@ -3227,6 +3457,74 @@ app.post('/api/admin/members/:id/renewal-message', auth, requirePermission('memb
     [`whatsapp-${result.mode}`, `WhatsApp: renewal message to ${member.name}`, result.message, new Date().toISOString(), 1, req.user.name]
   );
   res.json(result);
+}));
+
+// Reset someone's passcode and send it to them.
+//
+// Passcodes are only ever stored as a bcrypt hash, so an existing one cannot
+// be looked up and re-sent. This sets a new one instead, which is what
+// "resend their login" has to mean. Works for any account with a phone
+// number, at any time — the old send-credentials routes only worked in the
+// moment an account was created, while the browser still had the plaintext.
+//
+// With the WhatsApp Cloud API configured the message is sent. Without it
+// (the normal case here) the reply carries a wa.me link that opens WhatsApp
+// with the message already written, for a person to send. That costs nothing
+// and needs no Meta account.
+app.post('/api/admin/users/:id/reset-credentials', auth, wrap(async (req, res) => {
+  const target = await q1('SELECT id, name, email, phone, phone_login, role FROM users WHERE id = $1', [req.params.id]);
+  if (!target) return res.status(404).json({ error: 'Account not found' });
+
+  // Members are the front desk's business; trainers, staff and other admins
+  // are the owner's.
+  const isMember = target.role === 'member';
+  const allowed = isMember
+    ? await userHasPermission(req.user, 'members.manage')
+    : req.user.role === 'admin';
+  if (!allowed) return res.status(403).json({ error: 'Not allowed' });
+
+  if (!target.phone) return res.status(400).json({ error: `${target.name} has no phone number on file` });
+  if (!target.phone_login) {
+    return res.status(409).json({
+      error: `${target.name} shares a phone number with another account, so it cannot be used to sign in. Give them their own number first.`,
+    });
+  }
+
+  const passcode = generatePassword();
+  await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [bcrypt.hashSync(passcode, 10), target.id]);
+  await pool.query(
+    `INSERT INTO edit_log (user_id, edited_by_id, edited_by_name, edited_by_role, changes)
+     VALUES ($1,$2,$3,$4,$5)`,
+    [target.id, req.user.id, req.user.name, req.user.role, { password: { from: '••••', to: '••••' } }]
+  );
+
+  const loginUrl = `${req.protocol}://${req.get('host')}/login.html`;
+  const message = `Hi ${target.name.split(' ')[0]},
+
+Here are your Stellar Fitness Club login details.
+
+Login: ${loginUrl}
+Phone: ${target.phone_login}
+Passcode: ${passcode}
+
+Sign in with your phone number and this passcode. You can change it once you are in.
+
+— Team Stellar Fitness`;
+
+  const result = await sendWhatsAppText({ phone: target.phone, message });
+  await pool.query(
+    'INSERT INTO broadcasts (type, title, body, sent, recipients, sent_by) VALUES ($1,$2,$3,$4,$5,$6)',
+    [`whatsapp-${result.mode}`, `WhatsApp: login details for ${target.name}`, 'Passcode reset and sent', new Date().toISOString(), 1, req.user.name]
+  );
+
+  // The passcode goes back only when there is no API to send it — the admin
+  // has to be able to read it off the screen to pass it on themselves.
+  res.json({
+    mode: result.mode,
+    link: result.link || null,
+    phone: target.phone_login,
+    passcode: result.mode === 'link' ? passcode : undefined,
+  });
 }));
 
 // Send a newly created member their login credentials over WhatsApp. The
@@ -4023,7 +4321,8 @@ app.get('/api/admin/permissions', auth, requireAdmin, wrap(async (req, res) => {
 
 app.get('/api/admin/staff', auth, requireAdmin, wrap(async (req, res) => {
   const rows = await q(`
-    SELECT id, name, email, phone, joined, permissions
+    SELECT id, name, email, phone, joined, permissions,
+           phone_login AS "phoneLogin"
     FROM users WHERE role = 'staff' ORDER BY name
   `);
   res.json(rows);
@@ -4031,16 +4330,19 @@ app.get('/api/admin/staff', auth, requireAdmin, wrap(async (req, res) => {
 
 app.post('/api/admin/staff', auth, requireAdmin, wrap(async (req, res) => {
   const { name, email, password, phone, permissions } = req.body || {};
-  if (!name || !email) return res.status(400).json({ error: 'name and email required' });
-  const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
-  if (existing) return res.status(409).json({ error: 'Email already in use' });
+  if (!name) return res.status(400).json({ error: 'name required' });
+  if (!email && !phone) return res.status(400).json({ error: 'A phone number or an email address is required' });
+  if (email) {
+    const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
+    if (existing) return res.status(409).json({ error: 'Email already in use' });
+  }
   const plainPassword = password || generatePassword();
   const hash = bcrypt.hashSync(plainPassword, 10);
   const perms = JSON.stringify(sanitizePermissions(permissions && permissions.length ? permissions : STAFF_DEFAULT_PERMISSIONS));
   const row = await q1(`
     INSERT INTO users (name, email, password_hash, role, joined, phone, permissions)
     VALUES ($1,$2,$3,'staff',$4,$5,$6) RETURNING id
-  `, [name, email.toLowerCase(), hash, todayISO(), phone || null, perms]);
+  `, [name, email ? email.toLowerCase() : null, hash, todayISO(), phone || null, perms]);
   res.json({ id: row.id, tempPassword: plainPassword });
 }));
 
@@ -4107,6 +4409,7 @@ app.get('/api/admin/trainers', auth, requirePermission('trainers.manage'), wrap(
   // than one row in either table.
   const rows = await q(`
     SELECT u.id, u.name, u.email, u.phone, u.joined, u.permissions,
+           u.phone_login                     AS "phoneLogin",
            u.trainer_specialization          AS specialization,
            u.trainer_monthly_target::float   AS monthly_target,
            u.trainer_bio                     AS bio,
@@ -4156,9 +4459,12 @@ app.post('/api/admin/trainers', auth, requireAdmin, wrap(async (req, res) => {
     bio, qualifications, achievements, certificate_url, instagram, photo_url, is_partner,
     permissions,
   } = req.body || {};
-  if (!name || !email) return res.status(400).json({ error: 'name and email required' });
-  const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
-  if (existing) return res.status(409).json({ error: 'Email already in use' });
+  if (!name) return res.status(400).json({ error: 'name required' });
+  if (!email && !phone) return res.status(400).json({ error: 'A phone number or an email address is required' });
+  if (email) {
+    const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
+    if (existing) return res.status(409).json({ error: 'Email already in use' });
+  }
   const plainPassword = password || generatePassword();
   const hash = bcrypt.hashSync(plainPassword, 10);
   const row = await q1(`
@@ -4167,7 +4473,7 @@ app.post('/api/admin/trainers', auth, requireAdmin, wrap(async (req, res) => {
       trainer_bio, trainer_qualifications, trainer_achievements,
       trainer_certificate_url, trainer_instagram, photo_url, trainer_is_partner, permissions)
     VALUES ($1,$2,$3,'trainer',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id
-  `, [name, email.toLowerCase(), hash, todayISO(), phone || null,
+  `, [name, email ? email.toLowerCase() : null, hash, todayISO(), phone || null,
       specialization || null, monthly_target ? parseFloat(monthly_target) : null,
       bio || null, qualifications || null, achievements || null,
       certificate_url || null, instagram || null, photo_url || null, !!is_partner,
@@ -5337,6 +5643,16 @@ app.get(/^\/(?!api).*/, (req, res) => {
 
 // Central error handler for wrapped async routes
 app.use((err, req, res, next) => {
+  // A phone number identifies one account at sign-in, so two people cannot
+  // share one. Say that plainly instead of returning a server error.
+  if (err && err.code === '23505' && String(err.constraint || '').includes('phone_login')) {
+    return res.status(409).json({
+      error: 'That phone number is already on another account. Each person needs their own number to sign in with.',
+    });
+  }
+  if (err && err.code === '23505' && String(err.constraint || '').includes('email')) {
+    return res.status(409).json({ error: 'That email address is already in use.' });
+  }
   console.error('Request error:', err);
   res.status(500).json({ error: 'Server error' });
 });

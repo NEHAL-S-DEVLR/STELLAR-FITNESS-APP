@@ -139,6 +139,30 @@ function renderGithubHeatmap(container, dateStrings, weeks = 26) {
   `;
 }
 
+// Set a new passcode for someone and get it to them.
+//
+// Two ways back, depending on how WhatsApp is set up on the server. With the
+// Cloud API configured the message is already sent and there is nothing to
+// do. Without it the reply carries a wa.me link: this opens WhatsApp with the
+// message written out, for a person to press send on. That is the free route
+// and the one in use here.
+async function sendLoginDetails(userId, name) {
+  if (!confirm(`Set a new passcode for ${name} and send it on WhatsApp?\n\nTheir current passcode stops working straight away.`)) return;
+  try {
+    const r = await api(`/api/admin/users/${userId}/reset-credentials`, { method: 'POST' });
+    if (r.mode === 'api') {
+      alert(`Sent. ${name} has a new passcode on WhatsApp.`);
+      return;
+    }
+    // Show it before opening WhatsApp: the tab may be blocked, and this is
+    // the only time the passcode can be read.
+    alert(`New passcode for ${name}: ${r.passcode}\n\nWhatsApp will open with the message ready to send.`);
+    window.open(r.link, '_blank', 'noopener');
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
 // A one-off password for a new account.
 //
 // The Add Member / Trainer / Staff forms used to arrive with a fixed

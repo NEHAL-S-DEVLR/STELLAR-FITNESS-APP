@@ -11,7 +11,9 @@ import { Button } from '../components/Common';
 // Sign-in only — accounts are created by admin (member/trainer/staff), who
 // sends login credentials over WhatsApp. There is no public self-signup.
 export default function LoginScreen({ onSignedIn }) {
-  const [email, setEmail] = useState('');
+  // Members and trainers sign in with their phone number. The field takes
+  // an email address too, so a staff or admin account still works here.
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -25,7 +27,7 @@ export default function LoginScreen({ onSignedIn }) {
   async function submit() {
     setError(null); setBusy(true);
     try {
-      const res = await api('/api/auth/login', { method: 'POST', body: { email: email.trim(), password } });
+      const res = await api('/api/auth/login', { method: 'POST', body: { identifier: identifier.trim(), password } });
       await Session.setToken(res.token);
       onSignedIn();
     } catch (e) {
@@ -45,17 +47,18 @@ export default function LoginScreen({ onSignedIn }) {
 
         <TextInput
           style={styles.input}
-          placeholder="Email"
+          placeholder="Phone number"
           placeholderTextColor={colors.outline}
           autoCapitalize="none"
           autoCorrect={false}
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
+          keyboardType="phone-pad"
+          textContentType="username"
+          value={identifier}
+          onChangeText={setIdentifier}
         />
         <TextInput
           style={styles.input}
-          placeholder="Password"
+          placeholder="Passcode"
           placeholderTextColor={colors.outline}
           secureTextEntry
           value={password}
@@ -67,7 +70,7 @@ export default function LoginScreen({ onSignedIn }) {
         <Button
           label={busy ? '' : 'Sign in'}
           onPress={submit}
-          disabled={busy || !email || !password}
+          disabled={busy || !identifier || !password}
           icon={busy ? <ActivityIndicator color={colors.onPrimary} /> : (
             <Ionicons name="log-in" size={18} color={colors.onPrimary} />
           )}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stellar Fitness Club — Passcode Resets</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Bebas+Neue&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0..1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="appbar">
+    <div class="brand"><img class="logo-mark" src="/brand/stellar-logo-360.webp" alt="Stellar Fitness Club" width="360" height="167" /><div>Stellar Fitness Club</div></div>
+    <div class="appbar-right">
+      <div class="user-chip" id="user-chip"></div>
+      <button class="btn btn-text sm" onclick="logout()">
+        <span class="material-symbols-rounded">logout</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="flex between" style="margin-bottom: 8px; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <h1 class="display">Passcode Resets</h1>
+        <div class="body">Members and trainers who have asked to change their passcode and are waiting for a code.</div>
+      </div>
+      <button class="btn btn-tonal" id="refresh-btn">
+        <span class="material-symbols-rounded">refresh</span>Refresh
+      </button>
+    </div>
+
+    <div class="body" id="mode-note" style="margin-bottom:24px; display:flex; align-items:flex-start; gap:6px;">
+      <span class="material-symbols-rounded" style="font-size:18px; color:var(--md-primary);">info</span>
+      <span id="mode-text">Checking how WhatsApp is set up…</span>
+    </div>
+
+    <div id="error-banner" class="error-banner"></div>
+
+    <div class="card">
+      <div id="reset-list"></div>
+    </div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/admin-nav.js"></script>
+  <script src="/passcode-resets.js"></script>
+</body>
+</html>

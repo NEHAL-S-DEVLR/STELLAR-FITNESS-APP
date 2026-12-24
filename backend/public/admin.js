@@ -496,7 +496,10 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
     const filter = FILTERS[memberFilter] || FILTERS.all;
     const list = members
       .filter(filter.match)
-      .filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+      .filter(u => !q
+        || u.name.toLowerCase().includes(q)
+        || (u.email || '').toLowerCase().includes(q)
+        || (u.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '')) && /\d/.test(q));
     const tbody = document.getElementById('members-tbody');
     if (list.length === 0) {
       const hint = memberFilter === 'all' ? '' : ` matching "${filter.label}"`;
@@ -525,7 +528,7 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
               <div class="avatar">${initials(u.name)}</div>
               <div>
                 <div style="font-weight: 600;">${u.name}</div>
-                <div class="body" style="font-size: 12px;">${u.email}</div>
+                <div class="body" style="font-size: 12px;">${u.phone || u.email || '<span style="color:var(--md-error)">No phone</span>'}</div>
               </div>
             </div>
           </td>
@@ -538,6 +541,13 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
           <td>${u.batchId ? (batchName(u.batchId) || '—') : '<span class="body" style="font-size:12px;">—</span>'}</td>
           <td>${u.workoutPlan ? `<span class="chip success">${u.workoutPlan.name.slice(0, 22)}${u.workoutPlan.name.length > 22 ? '…' : ''}</span>` : '<span class="chip warning">No plan</span>'}</td>
           <td class="right">
+            <button class="btn btn-text sm" data-login="${u.id}" data-name="${u.name}"
+              ${u.phoneLogin ? '' : 'disabled'}
+              title="${u.phoneLogin
+                ? 'Set a new passcode and send it on WhatsApp'
+                : (u.phone ? 'This number is on another account too' : 'No phone number on file')}">
+              <span class="material-symbols-rounded">key</span>Send login
+            </button>
             <button class="btn btn-tonal sm" data-open="${u.id}">Manage</button>
           </td>
         </tr>
@@ -546,6 +556,11 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 
     tbody.querySelectorAll('[data-open]').forEach(b => {
       b.addEventListener('click', () => openMember(parseInt(b.dataset.open)));
+    });
+    tbody.querySelectorAll('[data-login]').forEach(b => {
+      b.addEventListener('click', async () => {
+        await sendLoginDetails(parseInt(b.dataset.login), b.dataset.name);
+      });
     });
   }
   document.getElementById('member-search').addEventListener('input', renderMembers);
