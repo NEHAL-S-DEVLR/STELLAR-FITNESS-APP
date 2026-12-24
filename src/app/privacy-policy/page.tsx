@@ -49,8 +49,8 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2 className="text-lg font-bold text-white">Contact Us</h2>
           <p className="mt-2">
-            If you have questions about this policy, contact us at
-            hello@stellarfitnessclub.example.
+            If you have questions about this policy, get in touch through
+            the contact page and we will answer them.
           </p>
         </section>
       </div>

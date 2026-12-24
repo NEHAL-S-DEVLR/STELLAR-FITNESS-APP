@@ -24,8 +24,6 @@ export const FOOTER_NAV = {
   Community: [
     { href: "/gallery", label: "Gallery" },
     { href: "/competitions", label: "Competitions" },
-    { href: "/videos", label: "Video Guides" },
-    { href: "/transformations", label: "Transformations" },
     { href: "/reviews", label: "Reviews" },
   ],
   Support: [

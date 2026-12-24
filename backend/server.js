@@ -206,6 +206,16 @@ async function initSchema() {
     -- site now reads, so moving the banner from code to admin-managed does
     -- not take the live offer down. Seeds only into an empty table, and only
     -- while the offer is still running, so it never reappears afterwards.
+    -- The club's own details: address, phone, hours and so on. These were
+    -- hard-coded placeholders ("123 Fitness Ave", a US phone number) that
+    -- went live and stayed live, so they live here instead, where the club
+    -- can set them. A key with no value is simply not rendered.
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key        TEXT PRIMARY KEY,
+      value      TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     INSERT INTO site_offers (title, body, fine_print, cta_label, cta_href, starts_on, ends_on)
     SELECT 'Christmas & New Year offer',
            'Annual membership ₹5,000 for the year',
@@ -2676,6 +2686,78 @@ app.delete('/api/admin/offers/:id', auth, requirePermission('finance.view'), wra
   res.json({ ok: true });
 }));
 
+// ---- Club details (address, phone, hours: shown across the public site) ----
+
+const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+
+const SITE_SETTING_KEYS = {
+  address:   { max: 300 },
+  phone:     { max: 40  },
+  whatsapp:  { max: 40  },
+  email:     { max: 120 },
+  instagram: { max: 80  },
+  map_url:   { max: 500, https: true },
+  hours:     { max: 400 },
+};
+
+function cleanSetting(key, raw) {
+  const spec = SITE_SETTING_KEYS[key];
+  if (!spec) throw new Error(`Unknown setting: ${key}`);
+  if (raw == null) return null;
+  const v = String(raw).trim();
+  if (!v) return null;
+  if (v.length > spec.max) throw new Error(`${key} must be ${spec.max} characters or fewer`);
+  // A map link is rendered as an anchor, so it is checked, not trusted.
+  if (spec.https && !/^https:\/\/[^\s]+$/i.test(v))
+    throw new Error('The map link must start with https://');
+  if (key === 'email' && !/^\S+@\S+\.\S+$/.test(v))
+    throw new Error('That does not look like an email address');
+  if ((key === 'phone' || key === 'whatsapp') && !/^[0-9+][0-9\s()+-]{5,}$/.test(v))
+    throw new Error(`${key} should be digits, with an optional + and spaces`);
+  return v;
+}
+
+app.get('/api/admin/site-settings', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rows = await q('SELECT key, value FROM site_settings');
+  const out = {};
+  for (const k of Object.keys(SITE_SETTING_KEYS)) out[k] = null;
+  for (const r of rows) if (has(out, r.key)) out[r.key] = r.value;
+  res.json(out);
+}));
+
+app.put('/api/admin/site-settings', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const body = req.body || {};
+  const clean = {};
+  try {
+    for (const key of Object.keys(body)) {
+      if (!has(SITE_SETTING_KEYS, key)) continue;   // ignore anything unknown
+      clean[key] = cleanSetting(key, body[key]);
+    }
+  } catch (e) { return res.status(400).json({ error: e.message }); }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const [key, value] of Object.entries(clean)) {
+      if (value === null) {
+        await client.query('DELETE FROM site_settings WHERE key = $1', [key]);
+      } else {
+        await client.query(`
+          INSERT INTO site_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+        `, [key, value]);
+      }
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+  res.json({ ok: true });
+}));
+
 // ---- Payments (member self-service) ----
 app.get('/api/me/payments', auth, wrap(async (req, res) => {
   const rows = await q(`
@@ -3417,6 +3499,19 @@ app.get('/api/public/plans', publicSiteCors, wrap(async (req, res) => {
     FROM subscription_plans WHERE is_active = TRUE ORDER BY sort_order, duration_days, price
   `);
   res.json(rows);
+}));
+
+// The club's details for the footer and the contact page. Only keys the club
+// has actually filled in come back, so a page renders nothing rather than a
+// placeholder standing in for an address nobody has set.
+app.get('/api/public/site', publicSiteCors, wrap(async (req, res) => {
+  const rows = await q('SELECT key, value FROM site_settings');
+  const out = {};
+  for (const r of rows) {
+    if (has(SITE_SETTING_KEYS, r.key) && r.value) out[r.key] = r.value;
+  }
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(out);
 }));
 
 // The banner the public site shows. Returns the single offer that is live

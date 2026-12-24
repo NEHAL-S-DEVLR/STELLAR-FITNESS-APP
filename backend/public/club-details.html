@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stellar Fitness Club — Club Details</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Bebas+Neue&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0..1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="appbar">
+    <div class="brand"><img class="logo-mark" src="/brand/stellar-logo-360.webp" alt="Stellar Fitness Club" width="360" height="167" /><div>Stellar Fitness Club</div></div>
+    <div class="appbar-right">
+      <div class="user-chip" id="user-chip"></div>
+      <button class="btn btn-text sm" onclick="logout()">
+        <span class="material-symbols-rounded">logout</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div style="margin-bottom: 8px;">
+      <h1 class="display">Club Details</h1>
+      <div class="body">Your address, phone and hours, as the website shows them — on the contact page and in the footer of every page.</div>
+    </div>
+
+    <div class="body" style="margin-bottom:24px; display:flex; align-items:flex-start; gap:6px; max-width:640px;">
+      <span class="material-symbols-rounded" style="font-size:18px; color:var(--md-primary);">info</span>
+      <span>Anything you leave blank is simply not shown. The website had a made-up address and an American phone number in these places until now, so it is worth filling in.</span>
+    </div>
+
+    <div id="error-banner" class="error-banner"></div>
+    <div id="ok-banner" class="error-banner" style="background:rgba(34,197,94,.15); color:#4ade80; border-color:rgba(34,197,94,.3);"></div>
+
+    <div id="loading" class="body" style="padding:20px 0;">Loading…</div>
+
+    <div id="form" style="display:none; max-width:720px;">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header"><h3>Where you are</h3></div>
+        <div class="field">
+          <label>Address</label>
+          <textarea id="s-address" rows="3" maxlength="300" placeholder="Street, area&#10;Bengaluru, Karnataka 5600xx"></textarea>
+        </div>
+        <div class="field">
+          <label>Google Maps link — optional</label>
+          <input type="text" id="s-map_url" maxlength="500" placeholder="https://maps.app.goo.gl/…" />
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header"><h3>How people reach you</h3></div>
+        <div class="form-row cols-2">
+          <div class="field">
+            <label>Phone</label>
+            <input type="text" id="s-phone" maxlength="40" placeholder="+91 ….." />
+          </div>
+          <div class="field">
+            <label>WhatsApp — optional</label>
+            <input type="text" id="s-whatsapp" maxlength="40" placeholder="+91 ….." />
+          </div>
+        </div>
+        <div class="form-row cols-2">
+          <div class="field">
+            <label>Email</label>
+            <input type="text" id="s-email" maxlength="120" placeholder="name@example.com" />
+          </div>
+          <div class="field">
+            <label>Instagram — optional</label>
+            <input type="text" id="s-instagram" maxlength="80" placeholder="@stellarfitnessclub" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header"><h3>Opening hours</h3></div>
+        <div class="field">
+          <label>One line each — put a | between the days and the times</label>
+          <textarea id="s-hours" rows="4" maxlength="400" placeholder="Monday – Saturday | 5:00am – 10:00pm&#10;Sunday | 7:00am – 12:00pm"></textarea>
+        </div>
+      </div>
+
+      <div class="flex gap" style="margin-bottom:28px;">
+        <button class="btn btn-filled" id="save-btn">
+          <span class="material-symbols-rounded">save</span>Save
+        </button>
+        <button class="btn btn-text" id="reload-btn">Undo changes</button>
+      </div>
+
+      <div class="card tonal">
+        <div class="card-header"><h3>How it will look</h3></div>
+        <div id="preview" class="site-preview"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/admin-nav.js"></script>
+  <script src="/club-details.js"></script>
+</body>
+</html>

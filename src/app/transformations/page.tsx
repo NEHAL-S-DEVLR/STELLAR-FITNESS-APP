@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Reveal from "@/components/motion/Reveal";
+import EmptyState from "@/components/EmptyState";
 import { StaggerGroup, StaggerItem } from "@/components/motion/Stagger";
 import { TRANSFORMATIONS } from "@/lib/transformations";
 import { getTrainerBySlug } from "@/lib/trainers";
@@ -27,6 +28,14 @@ export default function TransformationsPage() {
           consistently and trusting the program.
         </p>
       </Reveal>
+
+      {TRANSFORMATIONS.length === 0 && (
+        <EmptyState
+          title="Member stories are on the way"
+          body="Nothing goes up here without the member's own words and their permission to publish it. If you have trained here and want your story told, talk to us."
+          ctaLabel="Tell us your story"
+        />
+      )}
 
       <StaggerGroup className="mt-12 grid gap-6 lg:grid-cols-2">
         {TRANSFORMATIONS.map((story) => {

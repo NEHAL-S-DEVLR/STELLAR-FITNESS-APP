@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Reveal from "@/components/motion/Reveal";
+import EmptyState from "@/components/EmptyState";
 import { StaggerGroup, StaggerItem } from "@/components/motion/Stagger";
 import { REVIEWS } from "@/lib/reviews";
 import { GYM_NAME } from "@/lib/nav";
@@ -22,9 +23,10 @@ function Stars({ rating }: { rating: number }) {
 }
 
 export default function ReviewsPage() {
-  const average = (
-    REVIEWS.reduce((sum, r) => sum + r.rating, 0) / REVIEWS.length
-  ).toFixed(1);
+  const average =
+    REVIEWS.length > 0
+      ? (REVIEWS.reduce((sum, r) => sum + r.rating, 0) / REVIEWS.length).toFixed(1)
+      : null;
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-20">
@@ -35,14 +37,25 @@ export default function ReviewsPage() {
         <h1 className="font-display mt-4 text-5xl text-white sm:text-6xl">
           What members say
         </h1>
-        <div className="mt-4 flex items-center gap-3">
-          <Stars rating={Math.round(Number(average))} />
-          <span className="text-lg font-bold text-white">{average}</span>
-          <span className="text-sm text-zinc-500">
-            based on {REVIEWS.length} reviews
-          </span>
-        </div>
+        {average && (
+          <div className="mt-4 flex items-center gap-3">
+            <Stars rating={Math.round(Number(average))} />
+            <span className="text-lg font-bold text-white">{average}</span>
+            <span className="text-sm text-zinc-500">
+              based on {REVIEWS.length} reviews
+            </span>
+          </div>
+        )}
       </Reveal>
+
+      {REVIEWS.length === 0 && (
+        <EmptyState
+          title="No reviews up yet"
+          body="The club would rather show you the floor than a wall of quotes. Come in for a free session and judge it yourself — and if you already train here, we would be glad of a word."
+          ctaLabel="Book a free session"
+          ctaHref="/enquiry"
+        />
+      )}
 
       <StaggerGroup className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {REVIEWS.map((review) => (

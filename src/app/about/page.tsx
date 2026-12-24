@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import Reveal from "@/components/motion/Reveal";
 import { StaggerGroup, StaggerItem } from "@/components/motion/Stagger";
@@ -54,11 +55,9 @@ export default function AboutPage() {
               From one room to a full facility
             </h2>
             <p className="mt-4 text-zinc-400">
-              Stellar started as a single strength-training room with a
-              handful of barbells and a small group of dedicated lifters.
-              Over 12 years, that room grew into a full facility — a
-              free-weight floor, a group class studio, a boxing area, and a
-              coaching team of nine certified trainers.
+              What started as a strength-training room is now a full floor: free
+              weights and racks, machines for every pattern, a cardio deck, and
+              a turf zone for sleds and conditioning work.
             </p>
             <p className="mt-4 text-zinc-400">
               What hasn&apos;t changed is the philosophy: real coaching,
@@ -67,23 +66,17 @@ export default function AboutPage() {
             </p>
           </Reveal>
           <Reveal direction="right" delay={0.1}>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6">
-                <p className="font-display text-4xl text-blue-500">2014</p>
-                <p className="mt-1 text-sm text-zinc-400">Founded</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6">
-                <p className="font-display text-4xl text-blue-500">850+</p>
-                <p className="mt-1 text-sm text-zinc-400">Active members</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6">
-                <p className="font-display text-4xl text-blue-500">9</p>
-                <p className="mt-1 text-sm text-zinc-400">Certified coaches</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-zinc-950 p-6">
-                <p className="font-display text-4xl text-blue-500">30+</p>
-                <p className="mt-1 text-sm text-zinc-400">Weekly classes</p>
-              </div>
+            {/* A photograph of the actual floor, where four invented
+                statistics used to sit. */}
+            <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10">
+              <Image
+                src="/interiors/dumbbell-rack.webp"
+                alt="The free-weight floor at Stellar Fitness Club"
+                fill
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                className="object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
             </div>
           </Reveal>
         </div>

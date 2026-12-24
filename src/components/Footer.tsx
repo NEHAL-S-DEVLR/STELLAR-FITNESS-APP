@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FOOTER_NAV, GYM_NAME } from "@/lib/nav";
+import FooterContact from "@/components/FooterContact";
 
 export default function Footer() {
   return (
@@ -18,13 +19,7 @@ export default function Footer() {
             Premium strength training, conditioning, and coaching for members
             who want real results.
           </p>
-          <p className="mt-6 space-y-1 text-sm text-zinc-400">
-            123 Fitness Ave, Suite 100
-            <br />
-            Bengaluru, KA 560001
-            <br />
-            (555) 123-4567
-          </p>
+          <FooterContact />
         </div>
 
         {Object.entries(FOOTER_NAV).map(([group, links]) => (

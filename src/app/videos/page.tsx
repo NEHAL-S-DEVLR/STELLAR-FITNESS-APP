@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Reveal from "@/components/motion/Reveal";
+import EmptyState from "@/components/EmptyState";
 import { StaggerGroup, StaggerItem } from "@/components/motion/Stagger";
 import { VIDEO_GUIDES } from "@/lib/videos";
 import { GYM_NAME } from "@/lib/nav";
@@ -25,6 +26,14 @@ export default function VideosPage() {
           basics — recorded by the Stellar coaching team.
         </p>
       </Reveal>
+
+      {VIDEO_GUIDES.length === 0 && (
+        <EmptyState
+          title="Guides are being filmed"
+          body="Rather than list videos that do not exist, this page stays empty until there are real ones. Ask a coach on the floor in the meantime — that is what they are there for."
+          ctaLabel="Ask a coach"
+        />
+      )}
 
       <StaggerGroup className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {VIDEO_GUIDES.map((video) => (

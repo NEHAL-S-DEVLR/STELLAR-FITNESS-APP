@@ -10,16 +10,6 @@ export const metadata: Metadata = {
     "Membership plans at Stellar Fitness Club — flexible pricing for gym floor, unlimited classes, and coached training access.",
 };
 
-const COMPARE_ROWS = [
-  { label: "Gym floor access", basic: true, unlimited: true, coached: true },
-  { label: "Locker rooms", basic: true, unlimited: true, coached: true },
-  { label: "Group classes", basic: true, unlimited: true, coached: true },
-  { label: "24/7 access", basic: false, unlimited: true, coached: true },
-  { label: "Guest passes", basic: false, unlimited: true, coached: true },
-  { label: "Priority class booking", basic: false, unlimited: true, coached: true },
-  { label: "Quarterly fitness assessment", basic: false, unlimited: false, coached: true },
-];
-
 export default function MembershipPage() {
   return (
     <div className="mx-auto max-w-6xl px-6 py-20">
@@ -31,66 +21,16 @@ export default function MembershipPage() {
           Simple, honest pricing
         </h1>
         <p className="mt-4 max-w-2xl text-zinc-400">
-          No joining fees, no long-term contracts. Cancel or change your plan
-          anytime.
+          What each plan costs and what it includes, straight from the club's
+          own price list.
         </p>
       </Reveal>
 
       <MembershipPlans />
 
-      <Reveal className="mt-20">
-        <h2 className="font-display text-3xl text-white sm:text-4xl">
-          Compare plans
-        </h2>
-        <div className="mt-6 overflow-x-auto rounded-2xl border border-white/10">
-          <table className="w-full min-w-[480px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-white/10 bg-zinc-950 text-left text-zinc-300">
-                <th className="px-5 py-4 font-semibold">Feature</th>
-                <th className="px-5 py-4 text-center font-semibold">Monthly</th>
-                <th className="px-5 py-4 text-center font-semibold text-blue-500">
-                  Quarterly
-                </th>
-                <th className="px-5 py-4 text-center font-semibold">
-                  Annual
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {COMPARE_ROWS.map((row) => (
-                <tr key={row.label} className="border-b border-white/5">
-                  <td className="px-5 py-4 text-zinc-300">{row.label}</td>
-                  <td className="px-5 py-4 text-center">
-                    {row.basic ? (
-                      <span className="text-blue-500">✓</span>
-                    ) : (
-                      <span className="text-zinc-700">—</span>
-                    )}
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                    {row.unlimited ? (
-                      <span className="text-blue-500">✓</span>
-                    ) : (
-                      <span className="text-zinc-700">—</span>
-                    )}
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                    {row.coached ? (
-                      <span className="text-blue-500">✓</span>
-                    ) : (
-                      <span className="text-zinc-700">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Reveal>
-
       <Reveal className="mt-10">
         <p className="text-sm text-zinc-500">
-          Student and military discounts available. Have more questions?{" "}
+          Questions about a plan?{" "}
           <Link href="/faq" className="font-semibold text-blue-500">
             Check the FAQ
           </Link>{" "}

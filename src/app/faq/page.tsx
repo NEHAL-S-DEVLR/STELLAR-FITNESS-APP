@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Reveal from "@/components/motion/Reveal";
 import FaqAccordion from "@/components/FaqAccordion";
+import EmptyState from "@/components/EmptyState";
+import { FAQ_ITEMS } from "@/lib/faq";
 import { GYM_NAME } from "@/lib/nav";
 
 export const metadata: Metadata = {
@@ -28,9 +30,17 @@ export default function FaqPage() {
         </p>
       </Reveal>
 
-      <Reveal delay={0.1} className="mt-12">
-        <FaqAccordion />
-      </Reveal>
+      {FAQ_ITEMS.length === 0 ? (
+        <EmptyState
+          title="Ask us anything"
+          body="Rather than guess at answers about terms, hours and what is included, we would rather you asked and got the right one. Call in or send a message."
+          ctaLabel="Ask a question"
+        />
+      ) : (
+        <Reveal delay={0.1} className="mt-12">
+          <FaqAccordion />
+        </Reveal>
+      )}
     </div>
   );
 }

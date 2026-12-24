@@ -8,9 +8,7 @@ import Marquee from "@/components/Marquee";
 import PhotoMarquee from "@/components/PhotoMarquee";
 import HomeTrainers from "@/components/HomeTrainers";
 import CompetitorGrid from "@/components/CompetitorGrid";
-import { CLASSES } from "@/lib/classes";
 import { COMPETITION_PERIOD } from "@/lib/competitions";
-import { REVIEWS } from "@/lib/reviews";
 import { APK_URL, APK_SIZE, APP_FEATURES } from "@/lib/app";
 
 const HIGHLIGHTS = [
@@ -20,8 +18,8 @@ const HIGHLIGHTS = [
     photo: "free-weight-rack",
   },
   {
-    title: "Group Classes",
-    body: "HIIT, spin, yoga, boxing, and dance fitness led by certified coaches, every day of the week.",
+    title: "Turf & Conditioning",
+    body: "A turf zone with sleds and bags for conditioning work, plus a full cardio deck.",
     photo: "turf-zone-glass-wall",
   },
   {
@@ -30,8 +28,8 @@ const HIGHLIGHTS = [
     photo: "open-training-floor",
   },
   {
-    title: "Open Early & Late",
-    body: "5am to 11pm, seven days a week — training that fits your life, not the other way around.",
+    title: "Open Early",
+    body: "The first batch is on the floor at 5am, so training fits around the working day.",
     photo: "cardio-floor-wide",
   },
 ];
@@ -134,11 +132,11 @@ export default function Home() {
       <Marquee
         items={[
           "Strength Training",
-          "Group Classes",
+          "Free Weights",
           "Personal Coaching",
-          "Boxing",
-          "Yoga & Mobility",
-          "Open 5am–11pm",
+          "Yoga",
+          "Turf & Conditioning",
+          "Cardio Deck",
         ]}
       />
 
@@ -281,51 +279,6 @@ export default function Home() {
         </StaggerGroup>
       </section>
 
-      <section className="border-y border-white/10 bg-zinc-950 py-24">
-        <div className="mx-auto max-w-6xl px-6">
-          <Reveal className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-[0.2em] text-blue-500">
-                Programs
-              </p>
-              <h2 className="font-display mt-3 text-4xl text-white sm:text-5xl">
-                Find your class
-              </h2>
-            </div>
-            <Link
-              href="/classes"
-              className="text-sm font-bold uppercase tracking-wide text-blue-500 transition-colors hover:text-blue-400"
-            >
-              View all classes →
-            </Link>
-          </Reveal>
-
-          <StaggerGroup className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {CLASSES.slice(0, 3).map((cls) => (
-              <StaggerItem key={cls.slug}>
-                <Link
-                  href={`/classes/${cls.slug}`}
-                  className="group relative block h-full overflow-hidden rounded-2xl border border-white/10 bg-black p-6 transition-all duration-300 hover:-translate-y-1.5 hover:border-blue-500/40 hover:shadow-[0_20px_40px_-20px_rgba(37,99,235,0.4)]"
-                >
-                  <div className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-blue-600 transition-transform duration-300 group-hover:scale-x-100" />
-                  <span className="text-xs font-bold uppercase tracking-wide text-blue-500">
-                    {cls.category}
-                  </span>
-                  <h3 className="mt-2 text-xl font-bold text-white">
-                    {cls.name}
-                  </h3>
-                  <p className="mt-2 text-sm text-zinc-400">{cls.tagline}</p>
-                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-zinc-500 transition-colors group-hover:text-blue-500">
-                    Explore
-                    <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
-                  </span>
-                </Link>
-              </StaggerItem>
-            ))}
-          </StaggerGroup>
-        </div>
-      </section>
-
       <section className="mx-auto max-w-6xl px-6 py-24">
         <Reveal className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -345,37 +298,6 @@ export default function Home() {
         </Reveal>
 
         <HomeTrainers />
-      </section>
-
-      <section className="border-y border-white/10 bg-zinc-950 py-24">
-        <div className="mx-auto max-w-4xl px-6 text-center">
-          <Reveal>
-            <span className="font-display block text-7xl leading-none text-blue-600/30">
-              &ldquo;
-            </span>
-            <p className="-mt-8 text-xl font-medium leading-relaxed text-zinc-200 sm:text-2xl">
-              {REVIEWS[0].text}
-            </p>
-            <div className="mt-6 flex items-center justify-center gap-1 text-blue-500">
-              {Array.from({ length: REVIEWS[0].rating }).map((_, i) => (
-                <svg key={i} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.958a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.368 2.447a1 1 0 00-.363 1.118l1.287 3.957c.3.922-.755 1.688-1.538 1.118l-3.367-2.446a1 1 0 00-1.176 0l-3.367 2.446c-.783.57-1.838-.196-1.538-1.118l1.287-3.957a1 1 0 00-.363-1.118L2.063 9.385c-.783-.57-.38-1.81.588-1.81h4.163a1 1 0 00.95-.69l1.285-3.958z" />
-                </svg>
-              ))}
-            </div>
-            <p className="mt-4 text-sm font-bold uppercase tracking-wide text-blue-500">
-              {REVIEWS[0].name} — Member
-            </p>
-          </Reveal>
-          <Reveal delay={0.15} className="mt-8">
-            <Link
-              href="/reviews"
-              className="text-sm font-bold uppercase tracking-wide text-zinc-400 hover:text-white"
-            >
-              Read more reviews →
-            </Link>
-          </Reveal>
-        </div>
       </section>
 
       <section className="relative overflow-hidden border-y border-white/10 bg-black py-24">
