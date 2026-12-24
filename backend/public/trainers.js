@@ -217,7 +217,7 @@
   document.getElementById('add-trainer-btn').addEventListener('click', () => {
     ['at-name','at-email','at-phone','at-spec','at-instagram','at-target','at-bio','at-qualifications','at-achievements']
       .forEach(id => document.getElementById(id).value = '');
-    document.getElementById('at-password').value = 'trainer123';
+    document.getElementById('at-password').value = generateTempPassword();
     document.getElementById('at-partner').checked = false;
     document.getElementById('at-photo-file').value = '';
     document.getElementById('at-cert-file').value = '';
@@ -677,7 +677,7 @@
   const addStaffBtn = document.getElementById('add-staff-btn');
   if (addStaffBtn) addStaffBtn.addEventListener('click', () => {
     ['as-name','as-email','as-phone'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('as-password').value = 'staff1234';
+    document.getElementById('as-password').value = generateTempPassword();
     renderPermissionChecklist(document.getElementById('as-permissions'), staffDefaultPermissions);
     openModal('add-staff-modal');
   });

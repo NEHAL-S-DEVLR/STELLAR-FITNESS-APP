@@ -210,6 +210,18 @@ async function initSchema() {
     -- hard-coded placeholders ("123 Fitness Ave", a US phone number) that
     -- went live and stayed live, so they live here instead, where the club
     -- can set them. A key with no value is simply not rendered.
+    -- Failed sign-ins, for throttling. Vercel runs several instances of this
+    -- server at once, so an in-memory counter would not hold; the database is
+    -- the only place every instance can agree on.
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      id         SERIAL PRIMARY KEY,
+      ip         TEXT,
+      email      TEXT,
+      attempted  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS login_attempts_ip_idx    ON login_attempts(ip, attempted DESC);
+    CREATE INDEX IF NOT EXISTS login_attempts_email_idx ON login_attempts(email, attempted DESC);
+
     CREATE TABLE IF NOT EXISTS site_settings (
       key        TEXT PRIMARY KEY,
       value      TEXT,
@@ -2113,12 +2125,73 @@ app.post('/api/auth/signup', wrap(async (req, res) => {
   res.status(403).json({ error: 'Accounts are created by the gym — visit the front desk or contact admin to get set up.' });
 }));
 
+// A one-off password for a new account.
+//
+// There used to be one fixed password per role, shared by every account
+// created without an explicit one — and written here, in a public
+// repository. Now each account gets its own.
+//
+// No I, l, O or 0: these get read off a phone screen and typed by hand.
+const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+function generatePassword(len = 12) {
+  const bytes = crypto.randomBytes(len);
+  let out = '';
+  for (let i = 0; i < len; i++) out += PW_ALPHABET[bytes[i] % PW_ALPHABET.length];
+  return out;
+}
+
+// ---- Login throttle ----
+const LOGIN_WINDOW_MIN   = 15;
+const LOGIN_MAX_PER_IP    = 10;  // wrong passwords from one address
+const LOGIN_MAX_PER_EMAIL = 5;   // wrong passwords against one account
+
+function clientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  return (Array.isArray(fwd) ? fwd[0] : (fwd || '').split(',')[0].trim()) || req.ip || 'unknown';
+}
+
+async function loginBlocked(ip, email) {
+  const row = await q1(`
+    SELECT
+      COUNT(*) FILTER (WHERE ip = $1)    AS by_ip,
+      COUNT(*) FILTER (WHERE email = $2) AS by_email
+    FROM login_attempts
+    WHERE attempted > NOW() - ($3 || ' minutes')::interval
+  `, [ip, email, String(LOGIN_WINDOW_MIN)]);
+  return Number(row.by_ip) >= LOGIN_MAX_PER_IP || Number(row.by_email) >= LOGIN_MAX_PER_EMAIL;
+}
+
+async function noteFailedLogin(ip, email) {
+  await pool.query('INSERT INTO login_attempts (ip, email) VALUES ($1, $2)', [ip, email]);
+  // Opportunistic cleanup so the table cannot grow without bound.
+  if (Math.random() < 0.05) {
+    await pool.query(`DELETE FROM login_attempts WHERE attempted < NOW() - interval '1 day'`);
+  }
+}
+
 app.post('/api/auth/login', wrap(async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
-  const row = await q1('SELECT * FROM users WHERE email = $1', [email.trim().toLowerCase()]);
-  if (!row) return res.status(401).json({ error: 'Incorrect email or password' });
-  if (!bcrypt.compareSync(password, row.password_hash)) return res.status(401).json({ error: 'Incorrect email or password' });
+  const addr = clientIp(req);
+  const lower = email.trim().toLowerCase();
+
+  if (await loginBlocked(addr, lower)) {
+    return res.status(429).json({
+      error: `Too many failed sign-in attempts. Try again in ${LOGIN_WINDOW_MIN} minutes.`,
+    });
+  }
+
+  const row = await q1('SELECT * FROM users WHERE email = $1', [lower]);
+  // Same message and the same work either way, so the response does not say
+  // whether the address belongs to anyone.
+  if (!row || !bcrypt.compareSync(password, row.password_hash)) {
+    await noteFailedLogin(addr, lower);
+    return res.status(401).json({ error: 'Incorrect email or password' });
+  }
+
+  // A clean sign-in clears that account's failures so one person fumbling
+  // their password cannot lock themselves out for the rest of the window.
+  await pool.query('DELETE FROM login_attempts WHERE email = $1', [lower]);
   const user = toUser(row);
   res.json({ user, token: issueToken(user) });
 }));
@@ -2395,7 +2468,10 @@ app.post('/api/admin/members', auth, requirePermission('members.manage'), wrap(a
   }
   const start = todayISO();
   const expiry = new Date(); expiry.setDate(expiry.getDate() + (parseInt(subDays) || 30));
-  const hash = bcrypt.hashSync(password || 'demo1234', 10);
+  // Each account gets its own password. It is returned once, to whoever
+  // created it, so it can be passed on; after that only the hash exists.
+  const plainPassword = password || generatePassword();
+  const hash = bcrypt.hashSync(plainPassword, 10);
   const isPt = member_type === 'pt';
 
   // Resolve PT trainer/package up front — same pattern as
@@ -2449,7 +2525,7 @@ app.post('/api/admin/members', auth, requirePermission('members.manage'), wrap(a
     }
 
     await client.query('COMMIT');
-    res.json({ id: userId });
+    res.json({ id: userId, tempPassword: plainPassword });
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
@@ -3958,13 +4034,14 @@ app.post('/api/admin/staff', auth, requireAdmin, wrap(async (req, res) => {
   if (!name || !email) return res.status(400).json({ error: 'name and email required' });
   const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
   if (existing) return res.status(409).json({ error: 'Email already in use' });
-  const hash = bcrypt.hashSync(password || 'staff1234', 10);
+  const plainPassword = password || generatePassword();
+  const hash = bcrypt.hashSync(plainPassword, 10);
   const perms = JSON.stringify(sanitizePermissions(permissions && permissions.length ? permissions : STAFF_DEFAULT_PERMISSIONS));
   const row = await q1(`
     INSERT INTO users (name, email, password_hash, role, joined, phone, permissions)
     VALUES ($1,$2,$3,'staff',$4,$5,$6) RETURNING id
   `, [name, email.toLowerCase(), hash, todayISO(), phone || null, perms]);
-  res.json({ id: row.id });
+  res.json({ id: row.id, tempPassword: plainPassword });
 }));
 
 app.patch('/api/admin/staff/:id', auth, requireAdmin, wrap(async (req, res) => {
@@ -4082,7 +4159,8 @@ app.post('/api/admin/trainers', auth, requireAdmin, wrap(async (req, res) => {
   if (!name || !email) return res.status(400).json({ error: 'name and email required' });
   const existing = await q1('SELECT id FROM users WHERE email = $1', [email.toLowerCase()]);
   if (existing) return res.status(409).json({ error: 'Email already in use' });
-  const hash = bcrypt.hashSync(password || 'trainer123', 10);
+  const plainPassword = password || generatePassword();
+  const hash = bcrypt.hashSync(plainPassword, 10);
   const row = await q1(`
     INSERT INTO users (name, email, password_hash, role, joined, phone,
       trainer_specialization, trainer_monthly_target,
@@ -4094,7 +4172,7 @@ app.post('/api/admin/trainers', auth, requireAdmin, wrap(async (req, res) => {
       bio || null, qualifications || null, achievements || null,
       certificate_url || null, instagram || null, photo_url || null, !!is_partner,
       JSON.stringify(sanitizePermissions(permissions))]);
-  res.json({ id: row.id });
+  res.json({ id: row.id, tempPassword: plainPassword });
 }));
 
 // Same "send login credentials on WhatsApp" pattern as new staff/members —

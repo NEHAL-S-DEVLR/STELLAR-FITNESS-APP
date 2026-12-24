@@ -139,6 +139,22 @@ function renderGithubHeatmap(container, dateStrings, weeks = 26) {
   `;
 }
 
+// A one-off password for a new account.
+//
+// The Add Member / Trainer / Staff forms used to arrive with a fixed
+// password already typed in. Whoever added an account almost always left it
+// as it was, so every account of a role shared one password — and it was
+// written in this repository, which is public. Each form now opens with a
+// password of its own.
+//
+// No I, l, O or 0: these get read off a phone and typed by hand.
+function generateTempPassword(len) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(len || 12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+}
+
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 document.addEventListener('click', e => {

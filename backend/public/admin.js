@@ -1362,6 +1362,8 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
     pSel.innerHTML = '<option value="">Select package…</option>' +
       ptPackagesCache.filter(p => p.is_active !== false).map(p => `<option value="${p.id}" data-price="${p.price}">${p.name} — ${money(p.price)}</option>`).join('');
     document.getElementById('new-pt-price').value = '';
+    // A password of this member's own, not one shared by every member.
+    document.getElementById('new-pw').value = generateTempPassword();
     openModal('add-member-modal');
   });
   document.querySelectorAll('input[name="new-member-type"]').forEach(r => {
@@ -1429,7 +1431,7 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
       };
       openModal('member-created-modal');
 
-      ['new-name','new-email','new-phone','new-height','new-weight','new-goal','new-pt-price'].forEach(id => document.getElementById(id).value = '');
+      ['new-name','new-email','new-phone','new-height','new-weight','new-goal','new-pt-price','new-pw'].forEach(id => document.getElementById(id).value = '');
       document.getElementById('new-batch').value = '';
       document.querySelector('input[name="new-member-type"][value="regular"]').checked = true;
       document.getElementById('new-pt-fields').style.display = 'none';
