@@ -5,6 +5,7 @@ import Footer from "@/components/Footer";
 import { GYM_NAME, GYM_SHORT_NAME, GYM_TAGLINE } from "@/lib/nav";
 import StandaloneLoginButton from "@/components/StandaloneLoginButton";
 import OfferBanner from "@/components/OfferBanner";
+import AppInstallPrompt from "@/components/AppInstallPrompt";
 import "./globals.css";
 
 const bebasNeue = Bebas_Neue({
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
         <Footer />
         <StandaloneLoginButton />
+        <AppInstallPrompt />
       </body>
     </html>
   );

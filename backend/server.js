@@ -185,6 +185,35 @@ async function initSchema() {
     ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS highlighted BOOLEAN NOT NULL DEFAULT FALSE;
     ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
 
+    -- Promotional banner shown across the public site. Admin-owned so a
+    -- festive offer can go up and come down without a code change; the
+    -- date window is what takes it down, so a finished offer never keeps
+    -- advertising a price the club no longer honours.
+    CREATE TABLE IF NOT EXISTS site_offers (
+      id SERIAL PRIMARY KEY,
+      title      TEXT NOT NULL,
+      body       TEXT NOT NULL,
+      fine_print TEXT,
+      cta_label  TEXT,
+      cta_href   TEXT,
+      starts_on  DATE,
+      ends_on    DATE,
+      is_active  BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    -- Carries the club's Christmas/New Year poster over into the table the
+    -- site now reads, so moving the banner from code to admin-managed does
+    -- not take the live offer down. Seeds only into an empty table, and only
+    -- while the offer is still running, so it never reappears afterwards.
+    INSERT INTO site_offers (title, body, fine_print, cta_label, cta_href, starts_on, ends_on)
+    SELECT 'Christmas & New Year offer',
+           'Annual membership ₹5,000 for the year',
+           'Valid 25 Dec – 10 Jan · last offer at this price before the rise',
+           'Join before 10 Jan', '/enquiry', DATE '2026-12-24', DATE '2027-01-10'
+    WHERE NOT EXISTS (SELECT 1 FROM site_offers)
+      AND CURRENT_DATE <= DATE '2027-01-10';
+
     CREATE TABLE IF NOT EXISTS gallery_items (
       id SERIAL PRIMARY KEY,
       category TEXT NOT NULL,
@@ -2559,6 +2588,94 @@ app.delete('/api/admin/plans/:id', auth, requirePermission('finance.view'), wrap
   res.json({ ok: true });
 }));
 
+// ---- Site offers (the promo banner on the public website) ----
+
+// A link target that reaches the browser from the database, so it is checked
+// rather than trusted: a same-site path or an absolute https URL, nothing
+// else. Blocks javascript: and data: before they can be stored.
+function cleanOfferHref(v) {
+  if (v == null || v === '') return null;
+  const href = String(v).trim();
+  if (href.length > 300) return undefined;
+  if (/^\/(?!\/)/.test(href)) return href;      // "/enquiry" but not "//evil.com"
+  if (/^https:\/\/[^\s]+$/i.test(href)) return href;
+  return undefined;                             // signals "reject"
+}
+
+function offerFields(body, { partial }) {
+  const out = {};
+  const str = (k, max) => {
+    if (body[k] === undefined) return;
+    const v = body[k] == null ? null : String(body[k]).trim();
+    if (v && v.length > max) throw new Error(`${k} must be ${max} characters or fewer`);
+    out[k] = v || null;
+  };
+  str('title', 80);
+  str('body', 200);
+  str('fine_print', 200);
+  str('cta_label', 40);
+  if (body.cta_href !== undefined) {
+    const href = cleanOfferHref(body.cta_href);
+    if (href === undefined) throw new Error('Link must be a path like /enquiry or an https:// address');
+    out.cta_href = href;
+  }
+  for (const k of ['starts_on', 'ends_on']) {
+    if (body[k] === undefined) continue;
+    const v = body[k] ? String(body[k]).trim() : null;
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`${k} must be a date`);
+    out[k] = v;
+  }
+  if (body.is_active !== undefined) out.is_active = !!body.is_active;
+  if (!partial) {
+    if (!out.title || !out.body) throw new Error('Title and offer line are both required');
+  }
+  return out;
+}
+
+app.get('/api/admin/offers', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rows = await q(`
+    SELECT id, title, body, fine_print, cta_label, cta_href,
+           to_char(starts_on, 'YYYY-MM-DD') AS starts_on,
+           to_char(ends_on,   'YYYY-MM-DD') AS ends_on,
+           is_active, created_at,
+           (is_active
+             AND (starts_on IS NULL OR starts_on <= CURRENT_DATE)
+             AND (ends_on   IS NULL OR ends_on   >= CURRENT_DATE)) AS live
+    FROM site_offers ORDER BY is_active DESC, COALESCE(starts_on, created_at::date) DESC, id DESC
+  `);
+  res.json(rows);
+}));
+
+app.post('/api/admin/offers', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  let f;
+  try { f = offerFields(req.body || {}, { partial: false }); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  const row = await q1(`
+    INSERT INTO site_offers (title, body, fine_print, cta_label, cta_href, starts_on, ends_on, is_active)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id
+  `, [f.title, f.body, f.fine_print || null, f.cta_label || null, f.cta_href || null,
+      f.starts_on || null, f.ends_on || null, f.is_active !== undefined ? f.is_active : true]);
+  res.json({ id: row.id });
+}));
+
+app.patch('/api/admin/offers/:id', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  let f;
+  try { f = offerFields(req.body || {}, { partial: true }); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  const keys = Object.keys(f);
+  if (!keys.length) return res.json({ ok: true });
+  const parts = keys.map((k, i) => `${k} = $${i + 1}`);
+  const vals = keys.map(k => f[k]);
+  vals.push(req.params.id);
+  await pool.query(`UPDATE site_offers SET ${parts.join(', ')} WHERE id = $${vals.length}`, vals);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/admin/offers/:id', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  await pool.query('DELETE FROM site_offers WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+}));
+
 // ---- Payments (member self-service) ----
 app.get('/api/me/payments', auth, wrap(async (req, res) => {
   const rows = await q(`
@@ -3300,6 +3417,24 @@ app.get('/api/public/plans', publicSiteCors, wrap(async (req, res) => {
     FROM subscription_plans WHERE is_active = TRUE ORDER BY sort_order, duration_days, price
   `);
   res.json(rows);
+}));
+
+// The banner the public site shows. Returns the single offer that is live
+// today, or null — the date window is applied here, in the database's own
+// time, so a stale offer cannot outlive itself on a cached page.
+app.get('/api/public/offer', publicSiteCors, wrap(async (req, res) => {
+  const row = await q1(`
+    SELECT title, body, fine_print AS "finePrint", cta_label AS "ctaLabel", cta_href AS "ctaHref",
+           to_char(ends_on, 'YYYY-MM-DD') AS "endsOn"
+    FROM site_offers
+    WHERE is_active
+      AND (starts_on IS NULL OR starts_on <= CURRENT_DATE)
+      AND (ends_on   IS NULL OR ends_on   >= CURRENT_DATE)
+    ORDER BY starts_on DESC NULLS LAST, id DESC
+    LIMIT 1
+  `);
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json(row || null);
 }));
 
 app.post('/api/leads', publicSiteCors, wrap(async (req, res) => {

@@ -71,11 +71,27 @@ body {
   animation: bob 2s ease-in-out infinite;
 }
 
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-up {
+  animation: slide-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-marquee,
   .animate-photo-marquee,
   .animate-kenburns,
-  .animate-bob {
+  .animate-bob,
+  .animate-slide-up {
     animation: none;
   }
 }

@@ -4,7 +4,6 @@ import Reveal from "@/components/motion/Reveal";
 import Parallax from "@/components/motion/Parallax";
 import HeroHeadline from "@/components/motion/HeroHeadline";
 import { StaggerGroup, StaggerItem } from "@/components/motion/Stagger";
-import AnimatedCounter from "@/components/motion/AnimatedCounter";
 import Marquee from "@/components/Marquee";
 import PhotoMarquee from "@/components/PhotoMarquee";
 import HomeTrainers from "@/components/HomeTrainers";
@@ -12,30 +11,28 @@ import CompetitorGrid from "@/components/CompetitorGrid";
 import { CLASSES } from "@/lib/classes";
 import { COMPETITION_PERIOD } from "@/lib/competitions";
 import { REVIEWS } from "@/lib/reviews";
-
-const STATS = [
-  { value: 12, suffix: "+", label: "Years Open" },
-  { value: 850, suffix: "+", label: "Active Members" },
-  { value: 30, suffix: "+", label: "Weekly Classes" },
-  { value: 9, suffix: "", label: "Certified Trainers" },
-];
+import { APK_URL, APK_SIZE, APP_FEATURES } from "@/lib/app";
 
 const HIGHLIGHTS = [
   {
     title: "Strength Training",
     body: "A full free-weight floor, racks, and competition platforms built for serious lifting.",
+    photo: "free-weight-rack",
   },
   {
     title: "Group Classes",
     body: "HIIT, spin, yoga, boxing, and dance fitness led by certified coaches, every day of the week.",
+    photo: "turf-zone-glass-wall",
   },
   {
     title: "Personal Coaching",
     body: "1-on-1 programming and form coaching tailored to your goals and experience level.",
+    photo: "open-training-floor",
   },
   {
     title: "Open Early & Late",
     body: "5am to 11pm, seven days a week — training that fits your life, not the other way around.",
+    photo: "cardio-floor-wide",
   },
 ];
 
@@ -74,9 +71,16 @@ export default function Home() {
           speed={0.4}
           className="pointer-events-none absolute inset-0 flex items-center justify-center"
         >
-          <span className="font-display select-none text-[26vw] leading-none text-white/[0.04]">
-            STELLAR
-          </span>
+          {/* The club's own lockup, sitting behind the headline. */}
+          <Image
+            src="/brand/stellar-mark.webp"
+            alt=""
+            aria-hidden="true"
+            width={1600}
+            height={746}
+            sizes="140vw"
+            className="w-[140%] max-w-none select-none opacity-[0.07] sm:w-[110%]"
+          />
         </Parallax>
 
         <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/75 to-black" />
@@ -140,20 +144,24 @@ export default function Home() {
 
       <PhotoMarquee files={MARQUEE_PHOTOS} />
 
-      <section className="border-b border-white/10 bg-black">
-        <StaggerGroup className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-6 py-16 sm:grid-cols-4">
-          {STATS.map((stat) => (
-            <StaggerItem key={stat.label} className="group text-center sm:text-left">
-              <AnimatedCounter
-                value={stat.value}
-                suffix={stat.suffix}
-                className="font-display block text-5xl text-blue-500 transition-transform duration-300 group-hover:scale-110 sm:origin-left"
-              />
-              <p className="mt-2 text-sm text-zinc-400">{stat.label}</p>
-              <div className="mx-auto mt-3 h-0.5 w-8 bg-blue-600/40 transition-all duration-300 group-hover:w-16 group-hover:bg-blue-500 sm:mx-0" />
-            </StaggerItem>
-          ))}
-        </StaggerGroup>
+      <section className="relative overflow-hidden border-b border-white/10 bg-black py-20">
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[420px] w-[820px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-600/10 blur-[120px]" />
+        <Reveal className="relative mx-auto flex max-w-4xl flex-col items-center px-6 text-center">
+          <Image
+            src="/brand/stellar-mark-800.webp"
+            alt="Stellar Fitness Club — Rise and Shine"
+            width={800}
+            height={373}
+            sizes="(min-width: 640px) 520px, 85vw"
+            className="w-[85%] max-w-[520px]"
+          />
+          <p className="mt-8 max-w-2xl text-lg leading-relaxed text-zinc-400">
+            A working gym in Bengaluru — a full free-weight floor, machines for
+            every pattern, a turf zone, and coaches who are actually on the
+            floor with you.
+          </p>
+          <div className="mt-8 h-px w-24 bg-gradient-to-r from-transparent via-blue-500 to-transparent" />
+        </Reveal>
       </section>
 
       <section className="mx-auto max-w-6xl px-6 py-24">
@@ -174,13 +182,25 @@ export default function Home() {
           {HIGHLIGHTS.map((item, i) => (
             <StaggerItem
               key={item.title}
-              className="group relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 p-6 transition-all duration-300 hover:-translate-y-1.5 hover:border-blue-500/50 hover:shadow-[0_20px_40px_-20px_rgba(37,99,235,0.4)]"
+              className="group relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-950 transition-all duration-300 hover:-translate-y-1.5 hover:border-blue-500/50 hover:shadow-[0_20px_40px_-20px_rgba(37,99,235,0.4)]"
             >
-              <span className="font-display pointer-events-none absolute -right-2 -top-4 text-7xl text-white/[0.05] transition-colors duration-300 group-hover:text-blue-500/10">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <h3 className="relative text-lg font-bold text-white">{item.title}</h3>
-              <p className="relative mt-2 text-sm text-zinc-400">{item.body}</p>
+              <div className="relative h-40 overflow-hidden">
+                <Image
+                  src={`/gallery/thumb/${item.photo}.webp`}
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                  className="object-cover transition-transform duration-500 ease-out group-hover:scale-110"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/40 to-transparent" />
+                <span className="font-display pointer-events-none absolute right-3 top-1 text-6xl text-white/20 transition-colors duration-300 group-hover:text-blue-400/40">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+              </div>
+              <div className="relative -mt-6 p-6">
+                <h3 className="text-lg font-bold text-white">{item.title}</h3>
+                <p className="mt-2 text-sm text-zinc-400">{item.body}</p>
+              </div>
             </StaggerItem>
           ))}
         </StaggerGroup>
@@ -354,6 +374,76 @@ export default function Home() {
             >
               Read more reviews →
             </Link>
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="relative overflow-hidden border-y border-white/10 bg-black py-24">
+        <div className="pointer-events-none absolute -left-40 top-1/2 h-[380px] w-[380px] -translate-y-1/2 rounded-full bg-blue-600/10 blur-[110px]" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-2">
+          <Reveal>
+            <p className="text-sm font-bold uppercase tracking-[0.2em] text-blue-500">
+              Member app
+            </p>
+            <h2 className="font-display mt-3 text-4xl text-white sm:text-5xl">
+              Take the gym with you
+            </h2>
+            <p className="mt-4 max-w-lg text-zinc-400">
+              Your workout for the day, your attendance, and your membership —
+              on your phone, with the same login as the member portal.
+            </p>
+
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a
+                href={APK_URL}
+                className="rounded-full bg-blue-600 px-7 py-3.5 text-sm font-bold uppercase tracking-wide text-white transition-all duration-300 hover:scale-105 hover:bg-blue-500 active:scale-95"
+              >
+                Download for Android
+              </a>
+              <Link
+                href="/app"
+                className="rounded-full border border-white/20 px-7 py-3.5 text-sm font-bold uppercase tracking-wide text-white transition-all duration-300 hover:scale-105 hover:border-blue-500 hover:text-blue-500 active:scale-95"
+              >
+                On iPhone
+              </Link>
+            </div>
+            <p className="mt-3 text-xs text-zinc-500">
+              Android APK · {APK_SIZE} · iPhone adds the site to the Home Screen
+            </p>
+          </Reveal>
+
+          <Reveal delay={0.12}>
+            <div className="relative mx-auto w-full max-w-sm rounded-[2rem] border border-white/10 bg-zinc-950 p-7 shadow-[0_30px_80px_-40px_rgba(37,99,235,0.6)]">
+              <div className="flex items-center gap-4">
+                <Image
+                  src="/icons/icon-192.png"
+                  alt=""
+                  width={56}
+                  height={56}
+                  className="rounded-2xl ring-1 ring-white/10"
+                />
+                <div>
+                  <p className="font-bold text-white">Stellar Fitness Club</p>
+                  <p className="text-xs text-zinc-500">Member app</p>
+                </div>
+              </div>
+              <ul className="mt-6 space-y-3">
+                {APP_FEATURES.slice(0, 4).map((f) => (
+                  <li key={f} className="flex items-start gap-2.5 text-sm text-zinc-300">
+                    <span className="mt-0.5 text-blue-500">✓</span>
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-6 flex gap-2 border-t border-white/10 pt-5">
+                <span className="rounded-full border border-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                  Android
+                </span>
+                <span className="rounded-full border border-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                  iPhone · Home Screen
+                </span>
+              </div>
+            </div>
           </Reveal>
         </div>
       </section>

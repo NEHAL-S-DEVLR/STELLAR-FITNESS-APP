@@ -14,7 +14,10 @@ export default function Header() {
 
   useEffect(() => {
     function onScroll() {
-      setScrolled(window.scrollY > 24);
+      // Any scroll at all, not a 24px grace band: the offer bar sits above
+      // this header in the flow, and a transparent header let it show
+      // through as it slid underneath.
+      setScrolled(window.scrollY > 0);
     }
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });

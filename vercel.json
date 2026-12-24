@@ -29,6 +29,8 @@
     { "source": "/gym-pass.html", "destination": { "type": "service", "service": "backend" } },
     { "source": "/member-verify.html", "destination": { "type": "service", "service": "backend" } },
     { "source": "/manual.html", "destination": { "type": "service", "service": "backend" } },
+    { "source": "/offers.html", "destination": { "type": "service", "service": "backend" } },
+    { "source": "/offers.js", "destination": { "type": "service", "service": "backend" } },
     { "source": "/plans.html", "destination": { "type": "service", "service": "backend" } },
     { "source": "/plans.js", "destination": { "type": "service", "service": "backend" } },
     { "source": "/profile.html", "destination": { "type": "service", "service": "backend" } },

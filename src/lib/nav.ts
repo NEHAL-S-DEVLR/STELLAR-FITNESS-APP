@@ -29,6 +29,7 @@ export const FOOTER_NAV = {
     { href: "/reviews", label: "Reviews" },
   ],
   Support: [
+    { href: "/app", label: "Get the App" },
     { href: "/faq", label: "FAQ" },
     { href: "/contact", label: "Contact" },
     { href: "/enquiry", label: "Enquiry" },

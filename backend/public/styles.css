@@ -1108,3 +1108,20 @@ body.has-admin-sidebar .container {
 .brand .logo-mark + div { display: none; }
 .auth-card .brand { justify-content: center; }
 .auth-card .brand .logo-mark { height: 52px; }
+
+/* ---- Offer preview (admin > Offers) ----
+   A sketch of the promo bar as the public site draws it, so the wording can
+   be judged here instead of by saving and reloading the website. */
+.offer-preview-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 6px 14px; padding: 12px 16px; margin-top: 6px; border-radius: 12px;
+  background: linear-gradient(90deg, #0b1b3a, #122d5e, #0b1b3a);
+  border: 1px solid rgba(251, 191, 36, 0.28); text-align: center;
+}
+.offer-preview-text  { font-size: 13px; font-weight: 600; color: #fff; }
+.offer-preview-title { color: #fbbf24; }
+.offer-preview-fine  { font-size: 11px; color: #bfdbfe; }
+.offer-preview-cta   {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  background: #fbbf24; color: #0b1b3a; padding: 4px 12px; border-radius: 999px;
+}

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stellar Fitness Club — Offers</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Bebas+Neue&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0..1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="appbar">
+    <div class="brand"><img class="logo-mark" src="/brand/stellar-logo-360.webp" alt="Stellar Fitness Club" width="360" height="167" /><div>Stellar Fitness Club</div></div>
+    <div class="appbar-right">
+      <div class="user-chip" id="user-chip"></div>
+      <button class="btn btn-text sm" onclick="logout()">
+        <span class="material-symbols-rounded">logout</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="flex between" style="margin-bottom: 8px; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <h1 class="display">Offers</h1>
+        <div class="body">The promo bar across the top of the public website. Only one shows at a time — whichever is active and inside its dates.</div>
+      </div>
+      <button class="btn btn-filled" id="add-offer-btn">
+        <span class="material-symbols-rounded">add</span>New Offer
+      </button>
+    </div>
+
+    <div class="body" style="margin-bottom:24px; display:flex; align-items:center; gap:6px;">
+      <span class="material-symbols-rounded" style="font-size:18px; color:var(--md-primary);">info</span>
+      An offer takes itself off the site the day after it ends, so an old price never keeps running.
+    </div>
+
+    <div id="error-banner" class="error-banner"></div>
+
+    <div id="offers-loading" class="body" style="padding: 20px 0;">Loading…</div>
+    <div id="offers-grid" class="grid cols-2" style="display:none;"></div>
+    <div id="offers-empty" class="empty" style="display:none;">
+      <span class="material-symbols-rounded">campaign</span>
+      No offers yet — the website shows no promo bar.
+    </div>
+  </div>
+
+  <!-- Add/Edit Offer Modal -->
+  <div class="modal-backdrop" id="offer-modal">
+    <div class="modal">
+      <div class="flex between" style="margin-bottom: 16px;">
+        <h3 id="offer-modal-title">New Offer</h3>
+        <button class="btn btn-text icon" onclick="closeModal('offer-modal')">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div id="offer-modal-error" class="error-banner"></div>
+
+      <div class="field">
+        <label>Headline</label>
+        <input type="text" id="of-title" maxlength="80" placeholder="Christmas &amp; New Year offer" />
+      </div>
+      <div class="field">
+        <label>The offer itself</label>
+        <input type="text" id="of-body" maxlength="200" placeholder="Annual membership ₹5,000 for the year" />
+      </div>
+      <div class="field">
+        <label>Small print — optional</label>
+        <input type="text" id="of-fine" maxlength="200" placeholder="Valid 25 Dec – 10 Jan · last offer at this price" />
+      </div>
+      <div class="form-row cols-2">
+        <div class="field">
+          <label>Button text — optional</label>
+          <input type="text" id="of-cta-label" maxlength="40" placeholder="Join before 10 Jan" />
+        </div>
+        <div class="field">
+          <label>Button goes to</label>
+          <input type="text" id="of-cta-href" maxlength="300" placeholder="/enquiry" />
+        </div>
+      </div>
+      <div class="form-row cols-2">
+        <div class="field">
+          <label>Starts</label>
+          <input type="date" id="of-starts" />
+        </div>
+        <div class="field">
+          <label>Ends — last day it shows</label>
+          <input type="date" id="of-ends" />
+        </div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top: 4px;">
+        <input type="checkbox" id="of-active" style="width:16px; height:16px;" checked />
+        <span style="font-size:13px;">Active</span>
+      </label>
+
+      <div style="margin-top:18px;">
+        <label style="font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--md-on-surface-variant);">How it will look</label>
+        <div id="offer-preview" class="offer-preview"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-text" onclick="closeModal('offer-modal')">Cancel</button>
+        <button class="btn btn-filled" id="offer-save-btn">
+          <span class="material-symbols-rounded">save</span>Save Offer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/admin-nav.js"></script>
+  <script src="/offers.js"></script>
+</body>
+</html>
