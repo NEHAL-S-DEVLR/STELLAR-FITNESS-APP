@@ -1094,3 +1094,17 @@ body.has-admin-sidebar .container {
 @media (min-width: 720px) {
   .page-banner { padding: 38px 34px; }
 }
+
+/* The real club logo lockup, in place of the old "SF" text badge. The
+   lockup already carries the club's name, so the text node that used to sit
+   beside the badge is hidden rather than repeating it. Served from
+   /brand, which routes to the frontend service like /interiors does. */
+.brand .logo-mark {
+  display: block;
+  height: 34px;
+  width: auto;
+  border-radius: 8px;
+}
+.brand .logo-mark + div { display: none; }
+.auth-card .brand { justify-content: center; }
+.auth-card .brand .logo-mark { height: 52px; }

@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { GYM_NAME, GYM_SHORT_NAME, GYM_TAGLINE } from "@/lib/nav";
 import StandaloneLoginButton from "@/components/StandaloneLoginButton";
+import OfferBanner from "@/components/OfferBanner";
 import "./globals.css";
 
 const bebasNeue = Bebas_Neue({
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${bebasNeue.variable} ${poppins.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-black text-zinc-100">
+        <OfferBanner />
         <Header />
         <main className="flex-1">{children}</main>
         <Footer />

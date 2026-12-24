@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -34,10 +35,18 @@ export default function Header() {
       <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
         <Link
           href="/"
-          className="font-display text-2xl text-white"
+          className="flex items-center"
+          aria-label={`${GYM_NAME} — home`}
           onClick={() => setOpen(false)}
         >
-          {GYM_NAME.toUpperCase()}
+          <Image
+            src="/brand/stellar-logo.webp"
+            alt={GYM_NAME}
+            width={720}
+            height={334}
+            priority
+            className="h-10 w-auto sm:h-12"
+          />
         </Link>
 
         <nav className="hidden gap-7 lg:flex">

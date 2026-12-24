@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { FOOTER_NAV, GYM_NAME } from "@/lib/nav";
 
@@ -6,9 +7,13 @@ export default function Footer() {
     <footer className="border-t border-white/10 bg-black">
       <div className="mx-auto grid max-w-7xl gap-10 px-6 py-14 sm:grid-cols-2 lg:grid-cols-6">
         <div className="sm:col-span-2 lg:col-span-2">
-          <p className="font-display text-2xl text-white">
-            {GYM_NAME.toUpperCase()}
-          </p>
+          <Image
+            src="/brand/stellar-logo-360.webp"
+            alt={GYM_NAME}
+            width={360}
+            height={167}
+            className="h-12 w-auto"
+          />
           <p className="mt-3 max-w-xs text-sm text-zinc-400">
             Premium strength training, conditioning, and coaching for members
             who want real results.

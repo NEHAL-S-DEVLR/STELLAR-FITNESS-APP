@@ -8,7 +8,9 @@ import AnimatedCounter from "@/components/motion/AnimatedCounter";
 import Marquee from "@/components/Marquee";
 import PhotoMarquee from "@/components/PhotoMarquee";
 import HomeTrainers from "@/components/HomeTrainers";
+import CompetitorGrid from "@/components/CompetitorGrid";
 import { CLASSES } from "@/lib/classes";
+import { COMPETITION_PERIOD } from "@/lib/competitions";
 import { REVIEWS } from "@/lib/reviews";
 
 const STATS = [
@@ -182,6 +184,32 @@ export default function Home() {
             </StaggerItem>
           ))}
         </StaggerGroup>
+      </section>
+
+      <section className="border-y border-white/10 bg-zinc-950 py-24">
+        <div className="mx-auto max-w-6xl px-6">
+          <Reveal className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-[0.2em] text-blue-500">
+                Competition stage
+              </p>
+              <h2 className="font-display mt-3 text-4xl text-white sm:text-5xl">
+                Four of ours stepped on stage
+              </h2>
+              <p className="mt-4 max-w-2xl text-zinc-400">
+                In {COMPETITION_PERIOD}, four Stellar members competed on the
+                bodybuilding and physique stage.
+              </p>
+            </div>
+            <Link
+              href="/competitions"
+              className="text-sm font-bold uppercase tracking-wide text-blue-500 transition-colors hover:text-blue-400"
+            >
+              See the night →
+            </Link>
+          </Reveal>
+          <CompetitorGrid />
+        </div>
       </section>
 
       <section className="border-y border-white/10 bg-black py-24">
