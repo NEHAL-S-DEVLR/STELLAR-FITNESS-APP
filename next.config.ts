@@ -29,6 +29,12 @@ const BACKEND_PAGES = [
 
 const nextConfig: NextConfig = {
   output: "export",
+  // `output: "export"` produces a static build, so Next's on-demand image
+  // optimizer never runs. `unoptimized` lets us still use <Image> for its
+  // lazy-loading and reserved layout box (no CLS); the actual resizing and
+  // WebP encoding is done ahead of time — see public/interiors and
+  // public/gallery/thumb.
+  images: { unoptimized: true },
   async rewrites() {
     return [
       ...BACKEND_PAGES.map((page) => ({

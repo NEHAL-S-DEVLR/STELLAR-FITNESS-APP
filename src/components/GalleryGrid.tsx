@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { StaggerGroup, StaggerItem } from "@/components/motion/Stagger";
@@ -11,6 +13,18 @@ type ApiGalleryItem = {
   title: string;
   imageUrl: string;
 };
+
+
+/**
+ * Grid tiles are ~380px wide at most, so they load the pre-built 560px WebP
+ * thumbnail instead of the full-size JPEG. Anything the admin has uploaded
+ * since (a /uploads/... path) has no thumbnail, so it falls back to itself.
+ */
+function thumbFor(url: string) {
+  return url.startsWith("/gallery/") && url.endsWith(".jpg")
+    ? url.replace("/gallery/", "/gallery/thumb/").replace(/\.jpg$/, ".webp")
+    : url;
+}
 
 export default function GalleryGrid() {
   const [filter, setFilter] = useState<(typeof GALLERY_CATEGORIES)[number]>("All");
@@ -69,10 +83,12 @@ export default function GalleryGrid() {
                 onClick={() => setActive(item)}
                 className="group relative flex h-56 w-full items-end overflow-hidden rounded-2xl bg-zinc-950 p-5 text-left"
               >
-                <img
-                  src={item.imageUrl}
+                <Image
+                  src={thumbFor(item.imageUrl)}
                   alt={item.title}
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  fill
+                  sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-105"
                 />
                 <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent transition-colors group-hover:from-black/90" />
                 <span className="relative text-sm font-bold uppercase tracking-wide text-white/90">
@@ -101,10 +117,12 @@ export default function GalleryGrid() {
               className="relative flex h-[70vh] w-full max-w-3xl items-end overflow-hidden rounded-2xl bg-zinc-950 p-8"
               onClick={(e) => e.stopPropagation()}
             >
-              <img
+              <Image
                 src={active.imageUrl}
                 alt={active.title}
-                className="absolute inset-0 h-full w-full object-cover"
+                fill
+                sizes="(min-width: 768px) 768px, 100vw"
+                className="object-cover"
               />
               <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
               <button

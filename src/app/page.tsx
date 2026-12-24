@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import Reveal from "@/components/motion/Reveal";
 import Parallax from "@/components/motion/Parallax";
@@ -58,10 +59,13 @@ export default function Home() {
     <div className="overflow-x-clip">
       <section className="relative flex min-h-[94vh] items-center overflow-hidden border-b border-white/10 bg-black">
         <div className="absolute inset-0 overflow-hidden">
-          <img
-            src="/gallery/main-training-floor.jpg"
-            alt="Stellar Fitness Club training floor"
-            className="animate-kenburns h-full w-full object-cover opacity-50"
+          <Image
+            src="/interiors/hero-cardio-deck.webp"
+            alt="The cardio deck at Stellar Fitness Club, Bengaluru, looking out over the glass wall"
+            fill
+            priority
+            sizes="100vw"
+            className="animate-kenburns object-cover opacity-50"
           />
         </div>
         <Parallax
@@ -213,10 +217,12 @@ export default function Home() {
               key={img.file}
               className={`group relative overflow-hidden rounded-xl border border-white/10 ${img.span}`}
             >
-              <img
-                src={`/gallery/${img.file}`}
+              <Image
+                src={`/gallery/thumb/${img.file.replace(".jpg", ".webp")}`}
                 alt={img.title}
-                className={`h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.15] ${i % 2 === 0 ? "group-hover:-rotate-1" : "group-hover:rotate-1"}`}
+                fill
+                sizes="(min-width: 640px) 25vw, 50vw"
+                className={`object-cover transition-transform duration-500 ease-out group-hover:scale-[1.15] ${i % 2 === 0 ? "group-hover:-rotate-1" : "group-hover:rotate-1"}`}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
               <span className="absolute bottom-3 left-3 text-xs font-bold uppercase tracking-wide text-white/90">
@@ -325,10 +331,12 @@ export default function Home() {
       </section>
 
       <section className="relative overflow-hidden py-28">
-        <img
-          src="/gallery/power-rack-bench.jpg"
+        <Image
+          src="/interiors/turf-zone.webp"
           alt=""
-          className="absolute inset-0 h-full w-full object-cover opacity-30"
+          fill
+          sizes="100vw"
+          className="object-cover opacity-30"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black via-black/85 to-black" />
         <div className="relative mx-auto max-w-6xl px-6 text-center">
