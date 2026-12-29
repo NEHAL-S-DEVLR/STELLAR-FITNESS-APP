@@ -604,6 +604,19 @@ tbody tr:last-child { border-bottom: none; }
 }
 .error-banner.show { display: block; }
 
+/* A standing notice: something the club still has to fill in. Amber, not red
+   — nothing has failed, it just is not set up yet. */
+.notice-banner {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px;
+  background: rgba(251, 191, 36, 0.10);
+  border: 1px solid rgba(251, 191, 36, 0.30);
+  border-radius: var(--r-sm);
+  color: var(--md-on-surface); font-size: 13px; line-height: 1.5;
+}
+.notice-banner .material-symbols-rounded { font-size: 20px; color: var(--md-warning); flex: none; }
+.notice-banner a { color: var(--md-info); }
+
 /* ================= Section title ================= */
 .section-title {
   font-size: 12px; color: var(--md-on-surface-variant);

@@ -332,6 +332,106 @@ async function initSchema() {
     CREATE INDEX IF NOT EXISTS payments_status_idx ON payments(status);
     CREATE INDEX IF NOT EXISTS payments_date_idx   ON payments(payment_date DESC);
 
+    -- ===================== Receipts =====================
+    -- A receipt is the document the member keeps, so it is stored rather than
+    -- rendered on demand: the club re-sends and re-prints these, and the
+    -- numbering has to hold still for the accounts. Everything a receipt
+    -- prints is snapshotted here at the moment it is issued, so editing a
+    -- member, a plan price or the club address later cannot quietly change a
+    -- document somebody already has a copy of.
+    CREATE TABLE IF NOT EXISTS receipts (
+      id              SERIAL PRIMARY KEY,
+      receipt_number  TEXT UNIQUE NOT NULL,
+      user_id         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      member_name     TEXT NOT NULL,
+      member_email    TEXT,
+      member_phone    TEXT,
+      issued_on       DATE NOT NULL DEFAULT CURRENT_DATE,
+      method          TEXT,
+      reference       TEXT,
+      subtotal        NUMERIC(10,2) NOT NULL,
+      discount        NUMERIC(10,2) NOT NULL DEFAULT 0,
+      total           NUMERIC(10,2) NOT NULL,
+      currency        TEXT NOT NULL DEFAULT 'INR',
+      notes           TEXT,
+      status          TEXT NOT NULL DEFAULT 'issued',
+      void_reason     TEXT,
+      voided_at       TIMESTAMPTZ,
+      club_snapshot   JSONB,
+      created_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_by_name TEXT,
+      created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS receipts_user_idx ON receipts(user_id, issued_on DESC);
+    CREATE INDEX IF NOT EXISTS receipts_date_idx ON receipts(issued_on DESC, id DESC);
+
+    -- One row per thing bought. The first real receipt was two member passes
+    -- on one purchase, so a receipt is never assumed to be a single plan.
+    CREATE TABLE IF NOT EXISTS receipt_items (
+      id          SERIAL PRIMARY KEY,
+      receipt_id  INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+      plan_id     INTEGER REFERENCES subscription_plans(id) ON DELETE SET NULL,
+      description TEXT NOT NULL,
+      quantity    INTEGER NOT NULL DEFAULT 1,
+      unit_price  NUMERIC(10,2) NOT NULL,
+      line_total  NUMERIC(10,2) NOT NULL,
+      sort_order  INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS receipt_items_receipt_idx ON receipt_items(receipt_id, sort_order);
+
+    -- Every attempt to get a receipt to a member, successful or not, so the
+    -- admin can see what was sent, where it went, and re-send it.
+    CREATE TABLE IF NOT EXISTS receipt_sends (
+      id           SERIAL PRIMARY KEY,
+      receipt_id   INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+      channel      TEXT NOT NULL,
+      destination  TEXT,
+      status       TEXT NOT NULL,
+      error        TEXT,
+      provider_id  TEXT,
+      sent_by_name TEXT,
+      created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS receipt_sends_receipt_idx ON receipt_sends(receipt_id, created_at DESC);
+
+    -- Numbering. A read-then-write over the receipts table would hand two
+    -- people the same number when the club issues two at once, which on
+    -- Vercel runs in different instances; one row per year updated in place
+    -- is atomic, so a number is never issued twice.
+    CREATE TABLE IF NOT EXISTS receipt_counters (
+      year        INTEGER PRIMARY KEY,
+      last_number INTEGER NOT NULL DEFAULT 0
+    );
+
+    -- Revenue reporting reads the payments table, so a receipt puts its money
+    -- there too, one row per line, rather than starting a second ledger that
+    -- the reports would silently miss.
+    ALTER TABLE payments ADD COLUMN IF NOT EXISTS receipt_id INTEGER REFERENCES receipts(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS payments_receipt_idx ON payments(receipt_id);
+
+    -- The poster the club puts on the front page when an offer is running.
+    -- The Christmas poster was a picture made in Canva and sent round on
+    -- WhatsApp; the club wants to put that same picture on the site itself,
+    -- so this holds the image rather than another set of text fields. One
+    -- shows at a time, and the date window is applied in the database, so a
+    -- finished poster cannot keep advertising a price that has ended.
+    CREATE TABLE IF NOT EXISTS site_posters (
+      id         SERIAL PRIMARY KEY,
+      title      TEXT NOT NULL,
+      image_url  TEXT NOT NULL,
+      alt_text   TEXT,
+      width      INTEGER,
+      height     INTEGER,
+      cta_label  TEXT,
+      cta_href   TEXT,
+      starts_on  DATE,
+      ends_on    DATE,
+      is_active  BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS site_posters_window_idx
+      ON site_posters(is_active, starts_on, ends_on);
+
     CREATE TABLE IF NOT EXISTS food_entries (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2093,6 +2193,468 @@ app.get('/api/invoices/:id.pdf', wrap(async (req, res) => {
   res.send(pdfBuffer);
 }));
 
+// ============================== Receipts ==============================
+// A receipt is a document the member keeps, so it is stored, numbered and
+// re-sendable rather than rendered on demand. Everything it prints is
+// snapshotted when it is issued: changing a plan price or the club address
+// afterwards must not alter a document somebody already holds.
+
+const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
+// Resend will only deliver from a domain the club has verified. Its shared
+// sender works without one, but only to the Resend account owner's own
+// address — enough to prove the pipe works, not to send to members.
+const EMAIL_FROM = process.env.EMAIL_FROM || 'Stellar Fitness Club <onboarding@resend.dev>';
+const EMAIL_CONFIGURED = Boolean(RESEND_API_KEY);
+
+// A receipt must carry at least these, or it is not much of a receipt. The
+// club fills them in Content > Club Details; nothing here is invented.
+const RECEIPT_REQUIRED_CLUB_FIELDS = ['address', 'phone'];
+
+const MAX_RECEIPT_ITEMS = 20;
+
+// node-postgres hands back a DATE as a JS Date at local midnight, and JSON
+// then writes it as a UTC instant — which in IST is the evening before. This
+// gives the day the column actually holds.
+function ymd(d) {
+  if (!d) return null;
+  if (typeof d === 'string') return d.slice(0, 10);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
+          String(d.getDate()).padStart(2, '0')].join('-');
+}
+
+// What the desk can pick from. Anything else is refused rather than stored.
+const RECEIPT_METHODS = ['cash', 'upi', 'card', 'bank transfer', 'cheque'];
+
+const {
+  toPaise, paiseToRupees, rupeesPretty, rupeesInWords,
+  receiptPdfFilename, buildReceiptPdfBuffer,
+} = require('./lib/receipt-pdf');
+
+
+// Issues the next number in one statement. A read-then-write would hand two
+// people the same number when the club issues two receipts at once, which on
+// Vercel happens in two different instances.
+async function nextReceiptDocNumber(client) {
+  const year = new Date().getFullYear();
+  const runner = client || pool;
+  const { rows } = await runner.query(
+    `INSERT INTO receipt_counters (year, last_number) VALUES ($1, 1)
+     ON CONFLICT (year) DO UPDATE SET last_number = receipt_counters.last_number + 1
+     RETURNING last_number`,
+    [year]
+  );
+  return 'SFC-' + year + '-' + String(rows[0].last_number).padStart(6, '0');
+}
+
+async function clubDetails() {
+  const rows = await q('SELECT key, value FROM site_settings');
+  const out = {};
+  for (const k of Object.keys(SITE_SETTING_KEYS)) out[k] = null;
+  for (const r of rows) if (has(out, r.key)) out[r.key] = r.value;
+  return out;
+}
+
+function missingClubFields(club) {
+  return RECEIPT_REQUIRED_CLUB_FIELDS.filter(k => !club || !club[k]);
+}
+
+// Not a guessable URL: an HMAC of the id and the number under the session
+// secret, so a member can open their own receipt from a link without signing
+// in, and cannot walk the series to read anyone else's.
+function receiptToken(id, receiptNumber) {
+  return crypto.createHmac('sha256', JWT_SECRET)
+    .update('receipt:' + id + ':' + (receiptNumber || ''))
+    .digest('hex').slice(0, 32);
+}
+
+async function loadReceipt(id) {
+  const receipt = await q1('SELECT * FROM receipts WHERE id = $1', [id]);
+  if (!receipt) return null;
+  const items = await q('SELECT * FROM receipt_items WHERE receipt_id = $1 ORDER BY sort_order, id', [id]);
+  return { receipt, items };
+}
+
+async function renderReceiptPdf(id) {
+  const loaded = await loadReceipt(id);
+  if (!loaded) return null;
+  // The club details printed are the ones captured when the receipt was
+  // issued, not today's, so a reprint matches the member's original copy.
+  const club = loaded.receipt.club_snapshot || await clubDetails();
+  const buffer = await buildReceiptPdfBuffer({ ...loaded, club });
+  return { ...loaded, club, buffer };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+async function sendReceiptEmail({ to, receipt, pdfBuffer }) {
+  if (!EMAIL_CONFIGURED) {
+    throw Object.assign(new Error('Email is not set up yet. Add RESEND_API_KEY (and EMAIL_FROM on a verified domain) to send receipts by email.'), { status: 503 });
+  }
+  const firstName = String(receipt.member_name || '').split(' ')[0] || 'there';
+  const totalPretty = rupeesPretty(toPaise(receipt.total, 'total'));
+  const subject = 'Your receipt from Stellar Fitness Club (' + receipt.receipt_number + ')';
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#111827;line-height:1.6">' +
+    '<p>Hi ' + escapeHtml(firstName) + ',</p>' +
+    '<p>Thank you — your payment of <strong>INR ' + totalPretty + '</strong> has been received.</p>' +
+    '<p>Your receipt <strong>' + escapeHtml(receipt.receipt_number) + '</strong> is attached as a PDF.</p>' +
+    '<p>See you at the gym.<br>Stellar Fitness Club</p>' +
+    '</div>';
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: EMAIL_FROM,
+      to: [to],
+      subject,
+      html,
+      attachments: [{ filename: receiptPdfFilename(receipt.receipt_number), content: pdfBuffer.toString('base64') }],
+    }),
+  });
+  const body = await res.text();
+  if (!res.ok) {
+    throw Object.assign(new Error('Email provider refused the message (' + res.status + '): ' + body.slice(0, 300)), { status: 502 });
+  }
+  let id = null;
+  try { id = JSON.parse(body).id || null; } catch { /* provider returned no json */ }
+  return { id };
+}
+
+async function logReceiptSend({ receiptId, channel, destination, status, error, providerId, byName }) {
+  await pool.query(
+    `INSERT INTO receipt_sends (receipt_id, channel, destination, status, error, provider_id, sent_by_name)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [receiptId, channel, destination || null, status, error ? String(error).slice(0, 500) : null, providerId || null, byName || null]
+  );
+}
+
+// ---- Receipts: admin ----
+
+app.get('/api/admin/receipts/config', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const club = await clubDetails();
+  res.json({
+    email: { configured: EMAIL_CONFIGURED, from: EMAIL_CONFIGURED ? EMAIL_FROM : null },
+    whatsapp: { configured: WA_CONFIGURED },
+    club: { missing: missingClubFields(club), required: RECEIPT_REQUIRED_CLUB_FIELDS },
+    nextNumber: 'SFC-' + new Date().getFullYear() + '-XXXXXX',
+  });
+}));
+
+// Just enough about each member to make out a receipt. Writing a receipt
+// needs finance.view, not members.manage, so it cannot reuse the full member
+// list — and this deliberately carries no health, plan or payment detail.
+app.get('/api/admin/receipts/members', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rows = await q(`
+    SELECT id, name, phone, email
+    FROM users WHERE role = 'member'
+    ORDER BY name
+  `);
+  res.json(rows);
+}));
+
+// This member's receipts, for the panel inside their record in the admin.
+// Two segments, so it cannot be confused with /api/admin/receipts/:id.
+app.get('/api/admin/receipts/for-member/:id', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rows = await q(`
+    SELECT id, receipt_number, to_char(issued_on, 'YYYY-MM-DD') AS issued_on,
+           total::float AS total, method, status,
+           member_email, member_phone, member_name,
+           (SELECT json_build_object('channel', s.channel, 'created_at', s.created_at)
+              FROM receipt_sends s WHERE s.receipt_id = r.id AND s.status = 'sent'
+              ORDER BY s.created_at DESC LIMIT 1) AS last_send
+    FROM receipts r
+    WHERE user_id = $1
+    ORDER BY issued_on DESC, id DESC
+    LIMIT 20
+  `, [req.params.id]);
+  res.json(rows.map(r => ({ ...r, token: receiptToken(r.id, r.receipt_number) })));
+}));
+
+app.get('/api/admin/receipts', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rows = await q(`
+    SELECT r.id, r.receipt_number, r.user_id, r.member_name, r.member_email, r.member_phone,
+           to_char(r.issued_on, 'YYYY-MM-DD') AS issued_on,
+           r.method, r.reference, r.status,
+           r.subtotal::float AS subtotal, r.discount::float AS discount, r.total::float AS total,
+           r.currency, r.created_by_name, r.created_at,
+           (SELECT COUNT(*)::int FROM receipt_items i WHERE i.receipt_id = r.id) AS item_count,
+           (SELECT json_build_object('channel', s.channel, 'status', s.status,
+                                     'destination', s.destination, 'created_at', s.created_at)
+              FROM receipt_sends s WHERE s.receipt_id = r.id AND s.status = 'sent'
+              ORDER BY s.created_at DESC LIMIT 1) AS last_send
+    FROM receipts r
+    ORDER BY r.issued_on DESC, r.id DESC
+    LIMIT 200
+  `);
+  res.json(rows.map(r => ({ ...r, token: receiptToken(r.id, r.receipt_number) })));
+}));
+
+app.get('/api/admin/receipts/:id', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const loaded = await loadReceipt(req.params.id);
+  if (!loaded) return res.status(404).json({ error: 'Receipt not found' });
+  const sends = await q(
+    'SELECT id, channel, destination, status, error, created_at, sent_by_name FROM receipt_sends WHERE receipt_id = $1 ORDER BY created_at DESC',
+    [req.params.id]);
+  res.json({
+    ...loaded.receipt,
+    issued_on: ymd(loaded.receipt.issued_on),
+    subtotal: parseFloat(loaded.receipt.subtotal),
+    discount: parseFloat(loaded.receipt.discount),
+    total: parseFloat(loaded.receipt.total),
+    items: loaded.items.map(i => ({ ...i, unit_price: parseFloat(i.unit_price), line_total: parseFloat(i.line_total) })),
+    sends,
+    token: receiptToken(loaded.receipt.id, loaded.receipt.receipt_number),
+  });
+}));
+
+app.post('/api/admin/receipts', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const { user_id, items, method, reference, notes, discount, issued_on } = req.body || {};
+  if (!user_id) return res.status(400).json({ error: 'Pick the member this receipt is for' });
+  if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'A receipt needs at least one line' });
+  if (items.length > MAX_RECEIPT_ITEMS) return res.status(400).json({ error: 'That is more lines than a receipt can hold' });
+
+  const member = await q1('SELECT id, name, email, phone FROM users WHERE id = $1', [user_id]);
+  if (!member) return res.status(404).json({ error: 'Member not found' });
+
+  // Prices come from the database, never from the browser. A line that names
+  // a plan is priced from that plan; only a free-text line carries an amount
+  // the admin typed, and that is still validated here.
+  const prepared = [];
+  let subtotalPaise = 0;
+  for (let idx = 0; idx < items.length; idx++) {
+    const raw = items[idx] || {};
+    // Not `Number(x) || 1`: that reads a typed 0 as 1 and prints a line the
+    // desk did not ask for.
+    const quantity = raw.quantity === undefined || raw.quantity === null || raw.quantity === ''
+      ? 1 : Number(raw.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)
+      return res.status(400).json({ error: 'Quantity must be a whole number between 1 and 99' });
+
+    let description, unitPaise, planId = null;
+    if (raw.plan_id) {
+      const plan = await q1('SELECT id, name, price FROM subscription_plans WHERE id = $1', [raw.plan_id]);
+      if (!plan) return res.status(400).json({ error: 'That plan no longer exists' });
+      planId = plan.id;
+      description = plan.name;
+      unitPaise = toPaise(plan.price, 'plan price');
+    } else {
+      description = String(raw.description || '').trim();
+      if (!description) return res.status(400).json({ error: 'Every line needs a description' });
+      if (description.length > 200) return res.status(400).json({ error: 'A line description must be 200 characters or fewer' });
+      unitPaise = toPaise(raw.unit_price, 'amount');
+    }
+    const linePaise = unitPaise * quantity;
+    subtotalPaise += linePaise;
+    prepared.push({ planId, description, quantity, unitPaise, linePaise, sort: idx });
+  }
+
+  const discountPaise = discount == null ? 0 : toPaise(discount, 'discount');
+  if (discountPaise > subtotalPaise) return res.status(400).json({ error: 'The discount is more than the total' });
+  const totalPaise = subtotalPaise - discountPaise;
+  if (totalPaise <= 0) return res.status(400).json({ error: 'A receipt has to be for more than zero' });
+
+  const club = await clubDetails();
+  const issuedOn = /^\d{4}-\d{2}-\d{2}$/.test(String(issued_on || '')) ? issued_on : todayISO();
+  // How it was paid is recorded only when the desk actually knows. Defaulting
+  // to cash would print a fact nobody checked on a document the member keeps.
+  const payMethod = method == null || method === '' ? null : String(method).toLowerCase();
+  if (payMethod !== null && !RECEIPT_METHODS.includes(payMethod)) {
+    return res.status(400).json({ error: 'Pick how it was paid, or leave it blank' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const receiptNumber = await nextReceiptDocNumber(client);
+    const { rows: [receipt] } = await client.query(`
+      INSERT INTO receipts
+        (receipt_number, user_id, member_name, member_email, member_phone, issued_on,
+         method, reference, subtotal, discount, total, notes, club_snapshot, created_by, created_by_name)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+      RETURNING *`,
+      [receiptNumber, member.id, member.name, member.email || null, member.phone || null, issuedOn,
+       payMethod, reference ? String(reference).slice(0, 120) : null,
+       paiseToRupees(subtotalPaise), paiseToRupees(discountPaise), paiseToRupees(totalPaise),
+       notes ? String(notes).slice(0, 500) : null, JSON.stringify(club), req.user.id, req.user.name]);
+
+    for (const p of prepared) {
+      await client.query(
+        `INSERT INTO receipt_items (receipt_id, plan_id, description, quantity, unit_price, line_total, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [receipt.id, p.planId, p.description, p.quantity, paiseToRupees(p.unitPaise), paiseToRupees(p.linePaise), p.sort]);
+
+      // Revenue reports read the payments table; one row per line keeps the
+      // money visible there instead of in a ledger of its own.
+      await client.query(
+        `INSERT INTO payments (user_id, plan_name, amount, payment_date, method, reference, status, notes, receipt_id, recorded_by, recorded_by_name)
+         VALUES ($1,$2,$3,$4,$5,$6,'paid',$7,$8,$9,$10)`,
+        [member.id, p.description, paiseToRupees(p.linePaise), issuedOn, payMethod || 'unrecorded',
+         reference ? String(reference).slice(0, 120) : null,
+         'Receipt ' + receiptNumber, receipt.id, req.user.id, req.user.name]);
+    }
+
+    // A discount is recorded against the money, not hidden in the document.
+    if (discountPaise > 0) {
+      await client.query(
+        `INSERT INTO payments (user_id, plan_name, amount, payment_date, method, status, notes, receipt_id, recorded_by, recorded_by_name)
+         VALUES ($1,$2,$3,$4,$5,'paid',$6,$7,$8,$9)`,
+        [member.id, 'Discount', -paiseToRupees(discountPaise), issuedOn, payMethod || 'unrecorded',
+         'Discount on receipt ' + receiptNumber, receipt.id, req.user.id, req.user.name]);
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json({
+      id: receipt.id,
+      receipt_number: receiptNumber,
+      total: paiseToRupees(totalPaise),
+      token: receiptToken(receipt.id, receiptNumber),
+      club_missing: missingClubFields(club),
+    });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+app.post('/api/admin/receipts/:id/void', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const reason = String((req.body || {}).reason || '').trim();
+  if (!reason) return res.status(400).json({ error: 'Say why this receipt is being cancelled' });
+  const receipt = await q1('SELECT * FROM receipts WHERE id = $1', [req.params.id]);
+  if (!receipt) return res.status(404).json({ error: 'Receipt not found' });
+  if (receipt.status === 'void') return res.status(400).json({ error: 'That receipt is already cancelled' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // The row stays, with its number: a cancelled receipt that disappears
+    // leaves a hole in the series the accounts cannot explain.
+    await client.query(
+      "UPDATE receipts SET status = 'void', void_reason = $2, voided_at = NOW() WHERE id = $1",
+      [receipt.id, reason.slice(0, 300)]);
+    await client.query("UPDATE payments SET status = 'void' WHERE receipt_id = $1", [receipt.id]);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+  res.json({ ok: true });
+}));
+
+app.post('/api/admin/receipts/:id/email', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rendered = await renderReceiptPdf(req.params.id);
+  if (!rendered) return res.status(404).json({ error: 'Receipt not found' });
+  const { receipt, buffer } = rendered;
+
+  const to = String((req.body || {}).to || receipt.member_email || '').trim();
+  if (!to) return res.status(400).json({ error: 'This member has no email address on their account' });
+  if (!/^\S+@\S+\.\S+$/.test(to)) return res.status(400).json({ error: 'That does not look like an email address' });
+
+  const missing = missingClubFields(receipt.club_snapshot || await clubDetails());
+  if (missing.length) {
+    return res.status(400).json({
+      error: 'Fill in the club ' + missing.join(' and ') + ' under Content > Club Details before sending a receipt.',
+      missing,
+    });
+  }
+
+  try {
+    const { id: providerId } = await sendReceiptEmail({ to, receipt, pdfBuffer: buffer });
+    await logReceiptSend({ receiptId: receipt.id, channel: 'email', destination: to, status: 'sent', providerId, byName: req.user.name });
+    res.json({ ok: true, to, provider_id: providerId });
+  } catch (e) {
+    await logReceiptSend({ receiptId: receipt.id, channel: 'email', destination: to, status: 'failed', error: e.message, byName: req.user.name });
+    return res.status(e.status || 502).json({ error: e.message });
+  }
+}));
+
+app.post('/api/admin/receipts/:id/whatsapp', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rendered = await renderReceiptPdf(req.params.id);
+  if (!rendered) return res.status(404).json({ error: 'Receipt not found' });
+  const { receipt, buffer } = rendered;
+  if (!receipt.member_phone) return res.status(400).json({ error: 'This member has no phone number on their account' });
+
+  const missing = missingClubFields(receipt.club_snapshot || await clubDetails());
+  if (missing.length) {
+    return res.status(400).json({
+      error: 'Fill in the club ' + missing.join(' and ') + ' under Content > Club Details before sending a receipt.',
+      missing,
+    });
+  }
+
+  const pdfUrl = req.protocol + '://' + req.get('host') + '/api/receipts/' + receipt.id + '.pdf?t=' + receiptToken(receipt.id, receipt.receipt_number);
+  const firstName = String(receipt.member_name || '').split(' ')[0];
+  const base = 'Hi ' + firstName + ',\n\nPayment received — thank you.\n\n*Stellar Fitness Club*\nReceipt: ' +
+    receipt.receipt_number + '\nAmount: INR ' + rupeesPretty(toPaise(receipt.total, 'total'));
+
+  try {
+    let result;
+    if (WA_CONFIGURED) {
+      const mediaId = await uploadWhatsAppMedia(buffer, receiptPdfFilename(receipt.receipt_number));
+      const sendRes = await fetch('https://graph.facebook.com/v18.0/' + WHATSAPP_PHONE_ID + '/messages', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + WHATSAPP_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp', to: normalisePhone(receipt.member_phone), type: 'document',
+          document: { id: mediaId, filename: receiptPdfFilename(receipt.receipt_number), caption: base },
+        }),
+      });
+      if (!sendRes.ok) throw new Error('WhatsApp API error (' + sendRes.status + '): ' + (await sendRes.text()).slice(0, 300));
+      const data = await sendRes.json();
+      result = { mode: 'api', messageId: data.messages?.[0]?.id || null };
+      await logReceiptSend({ receiptId: receipt.id, channel: 'whatsapp', destination: receipt.member_phone, status: 'sent', providerId: result.messageId, byName: req.user.name });
+    } else {
+      // wa.me cannot attach a file, so the message carries the link instead.
+      result = await sendWhatsAppText({ phone: receipt.member_phone, message: base + '\n\nYour receipt:\n' + pdfUrl });
+      await logReceiptSend({ receiptId: receipt.id, channel: 'whatsapp-link', destination: receipt.member_phone, status: 'sent', byName: req.user.name });
+    }
+    res.json({ ...result, pdfUrl });
+  } catch (e) {
+    await logReceiptSend({ receiptId: receipt.id, channel: 'whatsapp', destination: receipt.member_phone, status: 'failed', error: e.message, byName: req.user.name });
+    throw e;
+  }
+}));
+
+// ---- Receipt PDF ----
+// Token-gated rather than public: the id is sequential, so without this a
+// member could read the whole series by changing the number in the URL.
+app.get('/api/receipts/:id.pdf', wrap(async (req, res) => {
+  const id = req.params.id;
+  const row = await q1('SELECT id, receipt_number FROM receipts WHERE id = $1', [id]);
+  if (!row) return res.status(404).json({ error: 'Receipt not found' });
+  const expected = receiptToken(row.id, row.receipt_number);
+  const given = String(req.query.t || '');
+  const ok = given.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  if (!ok) return res.status(403).json({ error: 'Invalid receipt link' });
+
+  const rendered = await renderReceiptPdf(id);
+  if (!rendered) return res.status(404).json({ error: 'Receipt not found' });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', 'inline; filename="' + receiptPdfFilename(row.receipt_number) + '"');
+  res.send(rendered.buffer);
+}));
+
+// A signed-in member sees their own receipts and nobody else's.
+app.get('/api/me/receipts', auth, wrap(async (req, res) => {
+  const rows = await q(`
+    SELECT id, receipt_number, to_char(issued_on, 'YYYY-MM-DD') AS issued_on,
+           total::float AS total, currency, method, status
+    FROM receipts WHERE user_id = $1 AND status <> 'void'
+    ORDER BY issued_on DESC, id DESC LIMIT 100
+  `, [req.user.id]);
+  res.json(rows.map(r => ({ ...r, token: receiptToken(r.id, r.receipt_number) })));
+}));
+
 // Uploads a PDF buffer to WhatsApp's Media API and returns a media id —
 // needed before it can be attached to a 'document' message.
 async function uploadWhatsAppMedia(buffer, filename) {
@@ -2992,6 +3554,197 @@ app.delete('/api/admin/offers/:id', auth, requirePermission('finance.view'), wra
   res.json({ ok: true });
 }));
 
+// ---- Front-page posters ----
+// The club makes a poster in Canva when an offer starts and sends it round on
+// WhatsApp. This puts the same picture on the front page, so the two say the
+// same thing. One poster shows at a time: active, and inside its dates.
+
+// Where an uploaded poster goes. Vercel's filesystem is read-only outside
+// /tmp and does not survive the request, so on the deployed site the image
+// goes to Blob storage; locally it goes to the same public/uploads folder the
+// gallery uses. Either way the filename is generated here — never taken from
+// whatever the browser sent.
+const POSTER_MIME = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+
+const posterUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 6 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (!has(POSTER_MIME, file.mimetype)) {
+      return cb(new Error('A poster must be a JPG, PNG or WebP image'));
+    }
+    cb(null, true);
+  },
+});
+
+async function storePosterImage(buffer, mimetype) {
+  const ext = POSTER_MIME[mimetype];
+  const name = Date.now() + '-' + crypto.randomBytes(8).toString('hex') + ext;
+  if (IS_SERVERLESS) {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+      throw Object.assign(
+        new Error('Image storage is not connected on this deployment yet. Connect a Blob store in Vercel, or paste an image address instead.'),
+        { status: 503 });
+    }
+    const { put } = require('@vercel/blob');
+    // addRandomSuffix off: the name already carries 8 random bytes, and a
+    // predictable path is what lets the old file be deleted when replaced.
+    const blob = await put('posters/' + name, buffer, {
+      access: 'public',
+      addRandomSuffix: false,
+      contentType: mimetype,
+      cacheControlMaxAge: 60 * 60 * 24 * 30,
+    });
+    return blob.url;
+  }
+  if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), buffer);
+  return '/uploads/' + name;
+}
+
+// An image address typed in by hand still ends up in a public page's src, so
+// it is checked rather than trusted: our own uploads folder, a Blob URL, or
+// some other https address. javascript: and data: are refused.
+function cleanPosterImageUrl(v) {
+  const url = String(v == null ? '' : v).trim();
+  if (!url) return undefined;
+  if (url.length > 500) return undefined;
+  if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(url)) return url;
+  if (/^https:\/\/[^\s"'<>]+$/i.test(url)) return url;
+  return undefined;
+}
+
+function posterFields(body, { partial }) {
+  const out = {};
+  const str = (k, max) => {
+    if (body[k] === undefined) return;
+    const v = body[k] == null ? null : String(body[k]).trim();
+    if (v && v.length > max) throw new Error(k + ' must be ' + max + ' characters or fewer');
+    out[k] = v || null;
+  };
+  str('title', 80);
+  str('alt_text', 200);
+  str('cta_label', 40);
+  if (body.image_url !== undefined) {
+    const url = cleanPosterImageUrl(body.image_url);
+    if (url === undefined) throw new Error('The image address must be an uploaded file or an https:// link');
+    out.image_url = url;
+  }
+  if (body.cta_href !== undefined) {
+    const href = cleanOfferHref(body.cta_href);
+    if (href === undefined) throw new Error('Link must be a path like /enquiry or an https:// address');
+    out.cta_href = href;
+  }
+  // Only ever used to reserve the right-shaped space on the page while the
+  // image loads, so an absurd value is dropped rather than rejected.
+  for (const k of ['width', 'height']) {
+    if (body[k] === undefined) continue;
+    const n = Math.trunc(Number(body[k]));
+    out[k] = Number.isFinite(n) && n > 0 && n <= 10000 ? n : null;
+  }
+  for (const k of ['starts_on', 'ends_on']) {
+    if (body[k] === undefined) continue;
+    const v = body[k] ? String(body[k]).trim() : null;
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(k + ' must be a date');
+    out[k] = v;
+  }
+  if (body.is_active !== undefined) out.is_active = !!body.is_active;
+  if (!partial) {
+    if (!out.title) throw new Error('Give the poster a name so you can find it later');
+    if (!out.image_url) throw new Error('A poster needs an image');
+  }
+  return out;
+}
+
+app.post('/api/admin/posters/upload', auth, requirePermission('finance.view'), (req, res, next) => {
+  posterUpload.single('file')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, wrap(async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No image was sent' });
+  // Trust the sniffed bytes, not the declared type: a .jpg that is really
+  // something else must not be stored and served as an image.
+  const sig = req.file.buffer.subarray(0, 12);
+  const isJpg = sig[0] === 0xff && sig[1] === 0xd8;
+  const isPng = sig[0] === 0x89 && sig[1] === 0x50 && sig[2] === 0x4e && sig[3] === 0x47;
+  const isWebp = sig.subarray(0, 4).toString('latin1') === 'RIFF' && sig.subarray(8, 12).toString('latin1') === 'WEBP';
+  if (!isJpg && !isPng && !isWebp) {
+    return res.status(400).json({ error: 'That file is not a JPG, PNG or WebP image' });
+  }
+  const mimetype = isJpg ? 'image/jpeg' : isPng ? 'image/png' : 'image/webp';
+  try {
+    const url = await storePosterImage(req.file.buffer, mimetype);
+    res.json({ url, bytes: req.file.size });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+}));
+
+app.get('/api/admin/posters', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const rows = await q(`
+    SELECT id, title, image_url, alt_text, width, height, cta_label, cta_href,
+           to_char(starts_on, 'YYYY-MM-DD') AS starts_on,
+           to_char(ends_on,   'YYYY-MM-DD') AS ends_on,
+           is_active, created_at,
+           (is_active
+             AND (starts_on IS NULL OR starts_on <= CURRENT_DATE)
+             AND (ends_on   IS NULL OR ends_on   >= CURRENT_DATE)) AS live
+    FROM site_posters
+    ORDER BY is_active DESC, COALESCE(starts_on, created_at::date) DESC, id DESC
+  `);
+  res.json(rows);
+}));
+
+app.post('/api/admin/posters', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  let f;
+  try { f = posterFields(req.body || {}, { partial: false }); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  const row = await q1(`
+    INSERT INTO site_posters (title, image_url, alt_text, width, height, cta_label, cta_href, starts_on, ends_on, is_active)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id
+  `, [f.title, f.image_url, f.alt_text || null, f.width || null, f.height || null,
+      f.cta_label || null, f.cta_href || null, f.starts_on || null, f.ends_on || null,
+      f.is_active !== undefined ? f.is_active : true]);
+  res.status(201).json({ id: row.id });
+}));
+
+app.patch('/api/admin/posters/:id', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  let f;
+  try { f = posterFields(req.body || {}, { partial: true }); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
+  const keys = Object.keys(f);
+  if (!keys.length) return res.json({ ok: true });
+  const parts = keys.map((k, i) => k + ' = $' + (i + 1));
+  const vals = keys.map(k => f[k]);
+  vals.push(req.params.id);
+  await pool.query('UPDATE site_posters SET ' + parts.join(', ') + ' WHERE id = $' + vals.length, vals);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/admin/posters/:id', auth, requirePermission('finance.view'), wrap(async (req, res) => {
+  const row = await q1('SELECT image_url FROM site_posters WHERE id = $1', [req.params.id]);
+  await pool.query('DELETE FROM site_posters WHERE id = $1', [req.params.id]);
+  // Take the image with it, so deleting a poster does not leave the picture
+  // sitting on a public URL after the club thinks it is gone.
+  if (row && row.image_url) {
+    try {
+      if (row.image_url.startsWith('/uploads/')) {
+        const file = path.join(UPLOAD_DIR, path.basename(row.image_url));
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+      } else if (/blob\.vercel-storage\.com/i.test(row.image_url)) {
+        const { del } = require('@vercel/blob');
+        await del(row.image_url);
+      }
+    } catch { /* the record is gone either way; a stray file is not an error */ }
+  }
+  res.json({ ok: true });
+}));
+
 // ---- Club details (address, phone, hours: shown across the public site) ----
 
 const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
@@ -3018,8 +3771,14 @@ function cleanSetting(key, raw) {
     throw new Error('The map link must start with https://');
   if (key === 'email' && !/^\S+@\S+\.\S+$/.test(v))
     throw new Error('That does not look like an email address');
-  if ((key === 'phone' || key === 'whatsapp') && !/^[0-9+][0-9\s()+-]{5,}$/.test(v))
-    throw new Error(`${key} should be digits, with an optional + and spaces`);
+  // The club answers on two numbers, both printed on its own poster, so the
+  // phone shown on the site and on receipts may list more than one. WhatsApp
+  // may not: that value becomes a single wa.me link, and two numbers run
+  // together there would make an address that reaches nobody.
+  if (key === 'whatsapp' && !/^[0-9+][0-9\s()+-]{5,}$/.test(v))
+    throw new Error('WhatsApp should be one number: digits, with an optional + and spaces');
+  if (key === 'phone' && !/^[0-9+][0-9\s()+\-,/]{5,}$/.test(v))
+    throw new Error('Phone should be digits, with an optional + and spaces; separate a second number with a comma');
   return v;
 }
 
@@ -3896,6 +4655,25 @@ app.get('/api/public/offer', publicSiteCors, wrap(async (req, res) => {
     SELECT title, body, fine_print AS "finePrint", cta_label AS "ctaLabel", cta_href AS "ctaHref",
            to_char(ends_on, 'YYYY-MM-DD') AS "endsOn"
     FROM site_offers
+    WHERE is_active
+      AND (starts_on IS NULL OR starts_on <= CURRENT_DATE)
+      AND (ends_on   IS NULL OR ends_on   >= CURRENT_DATE)
+    ORDER BY starts_on DESC NULLS LAST, id DESC
+    LIMIT 1
+  `);
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json(row || null);
+}));
+
+// The poster on the front page: the one that is live today, or null. Same
+// rule as the banner — the date window is applied here, in the database's own
+// time, so a finished poster cannot outlive itself on a cached page.
+app.get('/api/public/poster', publicSiteCors, wrap(async (req, res) => {
+  const row = await q1(`
+    SELECT image_url AS "imageUrl", alt_text AS "alt", width, height,
+           title, cta_label AS "ctaLabel", cta_href AS "ctaHref",
+           to_char(ends_on, 'YYYY-MM-DD') AS "endsOn"
+    FROM site_posters
     WHERE is_active
       AND (starts_on IS NULL OR starts_on <= CURRENT_DATE)
       AND (ends_on   IS NULL OR ends_on   >= CURRENT_DATE)
@@ -5652,6 +6430,9 @@ app.use((err, req, res, next) => {
   }
   if (err && err.code === '23505' && String(err.constraint || '').includes('email')) {
     return res.status(409).json({ error: 'That email address is already in use.' });
+  }
+  if (err && Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: err.message || 'Bad request' });
   }
   console.error('Request error:', err);
   res.status(500).json({ error: 'Server error' });

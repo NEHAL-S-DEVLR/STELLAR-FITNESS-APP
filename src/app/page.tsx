@@ -6,6 +6,7 @@ import HeroHeadline from "@/components/motion/HeroHeadline";
 import { StaggerGroup, StaggerItem } from "@/components/motion/Stagger";
 import Marquee from "@/components/Marquee";
 import PhotoMarquee from "@/components/PhotoMarquee";
+import OfferPoster from "@/components/OfferPoster";
 import HomeTrainers from "@/components/HomeTrainers";
 import CompetitorGrid from "@/components/CompetitorGrid";
 import { COMPETITION_PERIOD } from "@/lib/competitions";
@@ -128,6 +129,8 @@ export default function Home() {
           </svg>
         </div>
       </section>
+
+      <OfferPoster />
 
       <Marquee
         items={[

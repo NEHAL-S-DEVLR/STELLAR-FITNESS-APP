@@ -18,7 +18,9 @@ const BACKEND_PAGES = [
   "gym-pass.html", "member-verify.html",
   "manual.html",
   "plans.html", "plans.js",
+  "posters.html", "posters.js",
   "profile.html", "profile.js",
+  "receipts.html", "receipts.js",
   "registration-form.html",
   "reports.html", "reports.js", "styles.css",
   "trainer-portal.html", "trainer-portal.js",
@@ -34,7 +36,14 @@ const nextConfig: NextConfig = {
   // lazy-loading and reserved layout box (no CLS); the actual resizing and
   // WebP encoding is done ahead of time — see public/interiors and
   // public/gallery/thumb.
-  images: { unoptimized: true },
+  images: {
+    unoptimized: true,
+    // Posters the club uploads live in Vercel Blob on the deployed site. With
+    // `unoptimized` above, Next renders their src directly and never checks
+    // this list — it is here so turning optimisation back on later does not
+    // silently break every poster.
+    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }],
+  },
   async rewrites() {
     return [
       ...BACKEND_PAGES.map((page) => ({

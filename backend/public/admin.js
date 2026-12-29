@@ -848,6 +848,92 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
   let editingMember = null;
   let editingPlan = null;
 
+  // ---- Receipts inside a member's record ----
+  // The club's own question was "when I open that member, let me send their
+  // receipt" — so the send buttons are here, beside the subscription, rather
+  // than only on the Receipts page.
+
+  function escMd(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function rupees(n) {
+    return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  }
+  function receiptPdfHref(r) {
+    return '/api/receipts/' + r.id + '.pdf?t=' + encodeURIComponent(r.token);
+  }
+
+  // A Gmail compose link cannot carry an attachment — no provider allows it —
+  // so the PDF is downloaded and Gmail opens with the message already written.
+  // This is the path that needs no email provider set up at all.
+  function receiptMailto(r) {
+    const a = document.createElement('a');
+    a.href = receiptPdfHref(r);
+    a.download = 'Stellar-Receipt-' + r.receipt_number + '.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+
+    const first = String(r.member_name || '').split(' ')[0] || 'there';
+    const body = 'Hi ' + first + ',\n\n' +
+      'Thank you — your payment of ' + rupees(r.total) + ' has been received.\n\n' +
+      'Your receipt ' + r.receipt_number + ' is attached.\n\n' +
+      'See you at the gym.\nStellar Fitness Club';
+    window.open('https://mail.google.com/mail/?view=cm&fs=1' +
+      '&to=' + encodeURIComponent(r.member_email || '') +
+      '&su=' + encodeURIComponent('Your receipt from Stellar Fitness Club (' + r.receipt_number + ')') +
+      '&body=' + encodeURIComponent(body), '_blank', 'noopener');
+  }
+
+  async function renderMemberReceipts(memberId) {
+    const box = document.getElementById('md-receipts');
+    document.getElementById('md-new-receipt').href = '/receipts.html?member=' + memberId;
+    box.textContent = 'Loading…';
+    let rows;
+    try { rows = await api('/api/admin/receipts/for-member/' + memberId); }
+    catch (e) { box.textContent = 'Could not load their receipts: ' + e.message; return; }
+
+    if (!rows.length) {
+      box.innerHTML = '<div style="font-size:13px;">No receipts for this member yet.</div>';
+      return;
+    }
+
+    box.innerHTML = rows.map(r => `
+      <div class="flex between" style="padding:10px 0; border-bottom:1px solid var(--md-outline-variant); gap:12px; flex-wrap:wrap;">
+        <div>
+          <div style="font-family:'JetBrains Mono',monospace; font-size:13px;">
+            ${escMd(r.receipt_number)}${r.status === 'void' ? ' <span class="chip" style="color:var(--md-error);">Cancelled</span>' : ''}
+          </div>
+          <div class="body" style="font-size:12px;">
+            ${escMd(new Date(String(r.issued_on).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))}
+            · ${escMd(rupees(r.total))}${r.last_send ? ' · sent on ' + escMd(r.last_send.channel.startsWith('whatsapp') ? 'WhatsApp' : 'email') : ' · not sent yet'}
+          </div>
+        </div>
+        <div class="flex gap" style="flex-wrap:wrap;">
+          <a class="btn btn-text sm" href="${escMd(receiptPdfHref(r))}" target="_blank" rel="noopener">PDF</a>
+          <button class="btn btn-text sm" data-rmail="${r.id}" ${r.status === 'void' || !r.member_email ? 'disabled' : ''}>Mail</button>
+          <button class="btn btn-text sm" data-rwa="${r.id}" ${r.status === 'void' || !r.member_phone ? 'disabled' : ''}>WhatsApp</button>
+        </div>
+      </div>`).join('');
+
+    box.querySelectorAll('[data-rmail]').forEach(b => b.addEventListener('click', () => {
+      receiptMailto(rows.find(x => x.id === +b.dataset.rmail));
+    }));
+    box.querySelectorAll('[data-rwa]').forEach(b => b.addEventListener('click', async () => {
+      const r = rows.find(x => x.id === +b.dataset.rwa);
+      b.disabled = true;
+      try {
+        const out = await api('/api/admin/receipts/' + r.id + '/whatsapp', { method: 'POST' });
+        // Without the Business API configured the server hands back a wa.me
+        // link and the front desk presses send in WhatsApp itself.
+        if (out.mode === 'link' && out.link) window.open(out.link, '_blank', 'noopener');
+        await renderMemberReceipts(memberId);
+      } catch (e) {
+        alert('Could not send it: ' + e.message);
+      } finally { b.disabled = false; }
+    }));
+  }
+
   async function openMember(id) {
     editingMember = await api(`/api/admin/members/${id}`);
     const u = editingMember;
@@ -939,6 +1025,7 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
     }
     renderPlanEditor();
     renderMemberAttendance();
+    renderMemberReceipts(u.id);
     openModal('member-modal');
 
     // Reset inner tabs
@@ -1461,7 +1548,7 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
   let editingPlanId = null;
 
   const money = v => '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
-  const methodLabel = m => ({ cash: 'Cash', upi: 'UPI', card: 'Card', bank_transfer: 'Bank transfer' }[m] || m);
+  const methodLabel = m => ({ cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', 'bank transfer': 'Bank transfer', unrecorded: 'Not recorded', bank_transfer: 'Bank transfer' }[m] || m || '—');
   const statusChip = s => `<span class="chip ${s === 'paid' ? 'success' : s === 'pending' ? 'warning' : 'error'}">${s}</span>`;
 
   async function loadFinance() {

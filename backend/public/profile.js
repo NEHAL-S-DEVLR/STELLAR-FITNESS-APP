@@ -782,7 +782,7 @@
 
   // ---- Finance tab ----
   const money = v => '₹' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
-  const methodLabel = m => ({ cash: 'Cash', upi: 'UPI', card: 'Card', bank_transfer: 'Bank transfer' }[m] || m);
+  const methodLabel = m => ({ cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', 'bank transfer': 'Bank transfer', unrecorded: 'Not recorded', bank_transfer: 'Bank transfer' }[m] || m || '—');
   const statusChip = s => `<span class="chip ${s === 'paid' ? 'success' : s === 'pending' ? 'warning' : 'error'}">${s}</span>`;
 
   let availablePlans = [];

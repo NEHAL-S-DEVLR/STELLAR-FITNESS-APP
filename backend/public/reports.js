@@ -57,7 +57,7 @@
   };
 
   function methodLabel(m) {
-    return ({ cash: 'Cash', upi: 'UPI', card: 'Card', bank_transfer: 'Bank Transfer', online: 'Online' }[m] || m || '—');
+    return ({ cash: 'Cash', upi: 'UPI', card: 'Card', cheque: 'Cheque', 'bank transfer': 'Bank transfer', unrecorded: 'Not recorded', bank_transfer: 'Bank Transfer', online: 'Online' }[m] || m || '—');
   }
 
   // ── Chart registry (to destroy on re-render) ──────────────────────────────────

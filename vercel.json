@@ -51,6 +51,10 @@
     { "source": "/workout-plan.js", "destination": { "type": "service", "service": "backend" } },
     { "source": "/reels.html", "destination": { "type": "service", "service": "backend" } },
     { "source": "/reels.js", "destination": { "type": "service", "service": "backend" } },
+    { "source": "/posters.html", "destination": { "type": "service", "service": "backend" } },
+    { "source": "/posters.js", "destination": { "type": "service", "service": "backend" } },
+    { "source": "/receipts.html", "destination": { "type": "service", "service": "backend" } },
+    { "source": "/receipts.js", "destination": { "type": "service", "service": "backend" } },
     { "source": "/(.*)", "destination": { "type": "service", "service": "frontend" } }
   ],
   "crons": [

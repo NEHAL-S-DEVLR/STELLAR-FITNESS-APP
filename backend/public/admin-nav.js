@@ -32,6 +32,7 @@ const ADMIN_NAV_GROUPS = [
     pages: [
       { key: 'plans',   href: '/plans.html',         icon: 'sell',           label: 'Plans',           requires: 'finance.view' },
       { key: 'offers',  href: '/offers.html',        icon: 'campaign',       label: 'Offers',          requires: 'finance.view' },
+      { key: 'posters', href: '/posters.html',       icon: 'image',          label: 'Posters',         requires: 'finance.view' },
       { key: 'club-details', href: '/club-details.html', icon: 'storefront', label: 'Club Details', requires: 'finance.view' },
       { key: 'passcode-resets', href: '/passcode-resets.html', icon: 'lock_reset', label: 'Passcode Resets', requires: 'members.manage' },
       { key: 'gallery', href: '/gallery-admin.html', icon: 'photo_library',  label: 'Gallery',         requires: 'admin' },
@@ -42,6 +43,7 @@ const ADMIN_NAV_GROUPS = [
   {
     label: 'Money',
     pages: [
+      { key: 'receipts', href: '/receipts.html', icon: 'receipt',      label: 'Receipts', requires: 'finance.view' },
       { key: 'expenses', href: '/expenses.html', icon: 'receipt_long', label: 'Expenses', requires: 'expenses.manage' },
       { key: 'reports',  href: '/reports.html',  icon: 'bar_chart',    label: 'Reports',  requires: 'reports.view' },
     ],

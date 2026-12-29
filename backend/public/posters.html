@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stellar Fitness Club — Posters</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Bebas+Neue&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0..1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="appbar">
+    <div class="brand"><img class="logo-mark" src="/brand/stellar-logo-360.webp" alt="Stellar Fitness Club" width="360" height="167" /><div>Stellar Fitness Club</div></div>
+    <div class="appbar-right">
+      <div class="user-chip" id="user-chip"></div>
+      <button class="btn btn-text sm" onclick="logout()">
+        <span class="material-symbols-rounded">logout</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="flex between" style="margin-bottom: 8px; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <h1 class="display">Posters</h1>
+        <div class="body">The picture on the front page. Put up the poster you made for an offer and the site shows that one.</div>
+      </div>
+      <button class="btn btn-filled" id="new-poster-btn">
+        <span class="material-symbols-rounded">add_photo_alternate</span>New Poster
+      </button>
+    </div>
+
+    <div class="notice-banner" style="margin: 16px 0 24px;">
+      <span class="material-symbols-rounded">info</span>
+      <span>
+        One poster shows at a time — whichever is switched on and inside its dates. Give it an end date and
+        it takes itself off the site the day after, so a finished offer never keeps advertising.
+        Put up a new one and the front page changes to it.
+      </span>
+    </div>
+
+    <div id="error-banner" class="error-banner"></div>
+
+    <div id="posters-loading" class="body" style="padding: 20px 0;">Loading…</div>
+    <div id="posters-grid" class="grid cols-2" style="display:none;"></div>
+    <div id="posters-empty" class="empty" style="display:none;">
+      <span class="material-symbols-rounded">image</span>
+      No posters yet — the front page shows none.
+    </div>
+  </div>
+
+  <!-- Add / edit poster -->
+  <div class="modal-backdrop" id="poster-modal">
+    <div class="modal" style="max-width: 680px;">
+      <div class="flex between" style="margin-bottom: 16px;">
+        <h3 id="poster-modal-title">New Poster</h3>
+        <button class="btn btn-text icon" onclick="closeModal('poster-modal')">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div id="poster-modal-error" class="error-banner"></div>
+
+      <div class="field">
+        <label>Name it — just so you can find it again</label>
+        <input type="text" id="po-title" maxlength="80" placeholder="Christmas &amp; New Year 2026" />
+      </div>
+
+      <div class="field">
+        <label>The poster image</label>
+        <input type="file" id="po-file" accept="image/jpeg,image/png,image/webp" />
+        <div class="body" style="font-size:12px; margin-top:6px;" id="po-file-note">
+          JPG, PNG or WebP. It is shrunk to fit the page before it is uploaded, so a big photo from your
+          phone is fine — the site still loads fast on mobile data.
+        </div>
+      </div>
+
+      <div id="po-preview-wrap" style="display:none; margin: 4px 0 16px;">
+        <img id="po-preview" alt="" style="max-width:100%; max-height:280px; border-radius:12px; display:block; border:1px solid var(--md-outline-variant);" />
+        <div class="body" style="font-size:12px; margin-top:6px;" id="po-preview-note"></div>
+      </div>
+
+      <div class="field">
+        <label>Describe the poster in words — for anyone who cannot see it</label>
+        <input type="text" id="po-alt" maxlength="200" placeholder="Annual membership ₹5,000, valid 25 December to 10 January" />
+      </div>
+
+      <div class="form-row cols-2">
+        <div class="field">
+          <label>Button text — optional</label>
+          <input type="text" id="po-cta-label" maxlength="40" placeholder="Join before 10 Jan" />
+        </div>
+        <div class="field">
+          <label>Button goes to</label>
+          <input type="text" id="po-cta-href" maxlength="300" placeholder="/enquiry" />
+        </div>
+      </div>
+
+      <div class="form-row cols-2">
+        <div class="field">
+          <label>Starts</label>
+          <input type="date" id="po-starts" />
+        </div>
+        <div class="field">
+          <label>Ends — last day it shows</label>
+          <input type="date" id="po-ends" />
+        </div>
+      </div>
+
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top: 4px;">
+        <input type="checkbox" id="po-active" style="width:16px; height:16px;" checked />
+        <span style="font-size:13px;">Switched on</span>
+      </label>
+
+      <div class="modal-actions">
+        <button class="btn btn-text" onclick="closeModal('poster-modal')">Cancel</button>
+        <button class="btn btn-filled" id="poster-save-btn">
+          <span class="material-symbols-rounded">save</span>Save Poster
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/admin-nav.js"></script>
+  <script src="/posters.js"></script>
+</body>
+</html>

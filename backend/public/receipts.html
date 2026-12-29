@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stellar Fitness Club — Receipts</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Bebas+Neue&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0..1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="appbar">
+    <div class="brand"><img class="logo-mark" src="/brand/stellar-logo-360.webp" alt="Stellar Fitness Club" width="360" height="167" /><div>Stellar Fitness Club</div></div>
+    <div class="appbar-right">
+      <div class="user-chip" id="user-chip"></div>
+      <button class="btn btn-text sm" onclick="logout()">
+        <span class="material-symbols-rounded">logout</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="flex between" style="margin-bottom: 8px; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <h1 class="display">Receipts</h1>
+        <div class="body">Every receipt the club has issued, with its number. Make one, send it, or send it again.</div>
+      </div>
+      <button class="btn btn-filled" id="new-receipt-btn">
+        <span class="material-symbols-rounded">add</span>New Receipt
+      </button>
+    </div>
+
+    <!-- Shown only when something the receipt must print is still unset. -->
+    <div id="club-warning" class="notice-banner" style="display:none; margin: 16px 0;"></div>
+    <div id="email-note" class="body" style="margin-bottom:20px; display:none; align-items:flex-start; gap:6px;"></div>
+
+    <div id="error-banner" class="error-banner"></div>
+
+    <div id="receipts-loading" class="body" style="padding: 20px 0;">Loading…</div>
+    <div id="receipts-grid" class="grid cols-2" style="display:none;"></div>
+    <div id="receipts-empty" class="empty" style="display:none;">
+      <span class="material-symbols-rounded">receipt_long</span>
+      No receipts yet. Make the first one with the button above.
+    </div>
+  </div>
+
+  <!-- New receipt -->
+  <div class="modal-backdrop" id="receipt-modal">
+    <div class="modal" style="max-width: 760px;">
+      <div class="flex between" style="margin-bottom: 16px;">
+        <h3>New Receipt</h3>
+        <button class="btn btn-text icon" onclick="closeModal('receipt-modal')">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div id="receipt-modal-error" class="error-banner"></div>
+
+      <div class="field">
+        <label>Who it is for</label>
+        <input type="text" id="rc-member-search" list="rc-member-list" placeholder="Start typing a name or phone number" autocomplete="off" />
+        <datalist id="rc-member-list"></datalist>
+        <div class="body" id="rc-member-chosen" style="font-size:12px; margin-top:4px;"></div>
+      </div>
+
+      <label style="font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--md-on-surface-variant);">What they paid for</label>
+      <div id="rc-lines" style="margin: 8px 0 4px;"></div>
+      <button class="btn btn-text sm" id="rc-add-line">
+        <span class="material-symbols-rounded">add</span>Add another line
+      </button>
+
+      <div class="form-row cols-2" style="margin-top:14px;">
+        <div class="field">
+          <label>How it was paid</label>
+          <select id="rc-method">
+            <option value="">Not recorded</option>
+            <option value="cash">Cash</option>
+            <option value="upi">UPI</option>
+            <option value="card">Card</option>
+            <option value="bank transfer">Bank transfer</option>
+            <option value="cheque">Cheque</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Reference — optional</label>
+          <input type="text" id="rc-reference" maxlength="120" placeholder="UPI reference, cheque number" />
+        </div>
+      </div>
+
+      <div class="form-row cols-2">
+        <div class="field">
+          <label>Date paid</label>
+          <input type="date" id="rc-date" />
+        </div>
+        <div class="field">
+          <label>Discount — optional</label>
+          <input type="number" id="rc-discount" min="0" step="1" placeholder="0" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Note on the receipt — optional</label>
+        <input type="text" id="rc-notes" maxlength="200" placeholder="Anything the member should see on it" />
+      </div>
+
+      <div style="margin-top:6px; padding:14px 16px; border-radius:12px; background:var(--md-surface-container);">
+        <div class="flex between"><span class="body">Subtotal</span><strong id="rc-subtotal">₹0</strong></div>
+        <div class="flex between" id="rc-discount-row" style="display:none;"><span class="body">Discount</span><strong id="rc-discount-shown">₹0</strong></div>
+        <div class="flex between" style="margin-top:6px; font-size:17px;"><strong>Total</strong><strong id="rc-total">₹0</strong></div>
+        <div class="body" style="font-size:11px; margin-top:6px;">
+          The amount on the receipt is worked out again on the server from the plan prices, so what prints is never just what this screen showed.
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-text" onclick="closeModal('receipt-modal')">Cancel</button>
+        <button class="btn btn-filled" id="rc-save-btn">
+          <span class="material-symbols-rounded">receipt_long</span>Make Receipt
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- One receipt: what it says, and what has been sent -->
+  <div class="modal-backdrop" id="detail-modal">
+    <div class="modal" style="max-width: 680px;">
+      <div class="flex between" style="margin-bottom: 16px;">
+        <h3 id="detail-title">Receipt</h3>
+        <button class="btn btn-text icon" onclick="closeModal('detail-modal')">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div id="detail-error" class="error-banner"></div>
+      <div id="detail-body"></div>
+    </div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/admin-nav.js"></script>
+  <script src="/receipts.js"></script>
+</body>
+</html>
