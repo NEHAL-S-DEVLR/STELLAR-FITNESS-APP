@@ -1678,14 +1678,29 @@ async function fullUser(id) {
 
 async function memberList() {
   const rows = await q("SELECT * FROM users WHERE role = 'member' ORDER BY name");
-  const results = [];
-  for (const r of rows) {
-    const u = toUser(r);
-    u.weightLog  = await q('SELECT date, kg FROM weight_log WHERE user_id = $1 ORDER BY date', [r.id]);
-    u.attendance = (await q('SELECT date FROM attendance WHERE user_id = $1', [r.id])).map(x => x.date);
-    results.push(u);
+  if (!rows.length) return [];
+  // Weights and attendance are fetched for everyone at once. This used to be
+  // two queries per member inside the loop, which is nothing at a few dozen
+  // members and several thousand round trips once the club's real roster is
+  // loaded — enough to time the function out before it answers.
+  const ids = rows.map(r => r.id);
+  const weights = new Map(), attendance = new Map();
+  for (const w of await q(
+        'SELECT user_id, date, kg FROM weight_log WHERE user_id = ANY($1::int[]) ORDER BY date', [ids])) {
+    if (!weights.has(w.user_id)) weights.set(w.user_id, []);
+    weights.get(w.user_id).push({ date: w.date, kg: w.kg });
   }
-  return results;
+  for (const a of await q(
+        'SELECT user_id, date FROM attendance WHERE user_id = ANY($1::int[])', [ids])) {
+    if (!attendance.has(a.user_id)) attendance.set(a.user_id, []);
+    attendance.get(a.user_id).push(a.date);
+  }
+  return rows.map(r => {
+    const u = toUser(r);
+    u.weightLog  = weights.get(r.id) || [];
+    u.attendance = attendance.get(r.id) || [];
+    return u;
+  });
 }
 
 function issueToken(user) {
